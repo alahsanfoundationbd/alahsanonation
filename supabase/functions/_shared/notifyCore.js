@@ -10,11 +10,11 @@ import { STEP_TEMPLATE, adhanTimesForDay, effectiveJamaatPrefs, jamaatPolicy, ja
 export const CHANNELS = ["in_app", "email", "push"];
 export const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
 /** A reminder that could not be sent within this window is skipped instead of arriving late. */
-export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180 };
+export const STALE_AFTER_MINUTES = { prayer_reminder: 20, jumuah: 30, sehri: 15, iftar: 10, announcement: 24 * 60, test: 30, jamaat_reminder: 10, nasihat: 15, prayed_thanks: 4 * 60, welcome: 24 * 60, rule_reminder: 15, rule_snooze: 15, rule_followup: 15, rule_manual: 60, rule_test: 30, attendance: 45, attendance_reply: 180, brain_step: 10, brain_ask: 60, brain_last_call: 20, brain_missed: 120, brain_report: 24 * 60 };
 /** Test sends reach the admin whatever their own reminder switches say. */
 export const TEST_KINDS = ["test", "rule_test"];
 /** Rule kinds that stop once the prayer is marked as prayed. */
-export const PRAYED_STOPS_KINDS = ["nasihat", "rule_reminder", "rule_snooze", "rule_followup"];
+export const PRAYED_STOPS_KINDS = ["nasihat", "rule_reminder", "rule_snooze", "rule_followup", "brain_step", "brain_ask", "brain_last_call", "brain_missed"];
 /** Rule kinds checked against the rule (deleted / switched off / edited). */
 export const RULE_LIVE_KINDS = ["rule_reminder", "rule_snooze", "rule_followup", "rule_manual"];
 export const DEFAULT_MAX_ATTEMPTS = 4;
@@ -255,12 +255,16 @@ export function planAnnouncementJobs(announcement, users, global = {}, now = new
 }
 
 /** Reason to skip a claimed job at send time, or null to send it. */
-export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, now = new Date() }) {
+export function skipReason(job, { prefs, global = {}, profile, emailVerified, jamaat, prayed = false, rule, sectionOn = true, duplicate = false, schedule = null, attended = false, brainReason = null, now = new Date() }) {
   if (global.paused) return "notifications paused by administrator";
   if (profile && profile.is_active === false) return "user deactivated";
   if (!prefs) return "no preferences";
   if (prefs.admin_paused) return "user paused by administrator";
-  if (!TEST_KINDS.includes(job.kind)) {
+  if (!TEST_KINDS.includes(job.kind) && !(job.payload?.test && String(job.kind).startsWith("brain_"))) {
+    // The central brain decides again at send time (brain switched off, quiet hours, sleep/sick mode).
+    if (String(job.kind || "").startsWith("brain_") && brainReason) return brainReason;
+    // The question / last call / missed alert stop once the user answered (any answer).
+    if (["brain_ask", "brain_last_call", "brain_missed"].includes(job.kind) && attended) return "ব্যবহারকারী হাজিরা দিয়েছেন";
     // Admin rules: a deleted/switched-off rule, or an edited one (new version), stops its waiting messages.
     if (RULE_LIVE_KINDS.includes(job.kind)) {
       if (!rule || (job.kind !== "rule_manual" && rule.is_active === false)) return "নিয়ম মুছে ফেলা বা বন্ধ করা হয়েছে";
@@ -392,6 +396,9 @@ export function inboxMeta(job) {
   if (p.date) out.date = String(p.date);
   if (p.adhan) out.adhan = true;
   if (p.announcement_id) out.announcement_id = String(p.announcement_id);
+  if (p.stage) out.stage = String(p.stage);
+  if (p.important) out.important = true;
+  if (p.period) out.period = String(p.period);
   return out;
 }
 

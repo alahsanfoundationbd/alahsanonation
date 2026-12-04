@@ -342,14 +342,14 @@ ${btnHtml ? `<div style="margin-top:14px">${btnHtml}</div>` : ""}`;
 
 /**
  * Push notification actions (browsers show at most two). When the message
- * carries the adhan, "🔊 আজান শুনুন" comes first.
+ * carries the adhan, "আজান শুনুন" comes first.
  * Returns { actions, links, respond } for the service worker.
  */
 export function rulePushActions(rule, payload = {}, { adhanUrl = "", respondTokens = {} } = {}) {
   const r = normalizeRule(rule);
   const actions = []; const links = {}; const respond = {};
   if (payload?.adhan) {
-    actions.push({ action: "adhan", title: "🔊 আজান শুনুন" });
+    actions.push({ action: "adhan", title: "আজান শুনুন" });
     links.adhan = adhanUrl;
   }
   r.buttons.forEach((b, i) => {

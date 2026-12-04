@@ -41,7 +41,7 @@ const Calendar = () => {
           <Button variant="ghost" onClick={() => window.print()}>{t("print")}</Button>
           {isAdmin && (
             <Link to="/namaz/admin/settings/waqt-calendar" className="btn btn-sm rounded-xl bg-primary text-white hover:bg-primary/90">
-              ✏️ {L("ক্যালেন্ডার এডিট করুন", "Edit calendar")}
+              {L("ক্যালেন্ডার এডিট করুন", "Edit calendar")}
             </Link>
           )}
         </div>

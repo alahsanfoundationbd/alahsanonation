@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FiBell } from "react-icons/fi";
 import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
@@ -167,7 +168,7 @@ const PrayerAlert = () => {
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="namaz-alert-title">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white text-gray-800 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
         <div className={`p-6 text-center text-white ${isAdhan ? "bg-gradient-to-br from-[#1E5FAF] to-[#0F3D7A]" : "bg-gradient-to-br from-[#4A90E2] to-[#3A75C4]"}`}>
-          <p className="text-5xl" aria-hidden>🕌</p>
+          <FiBell className="mx-auto text-5xl text-primary" aria-hidden />
           <h2 id="namaz-alert-title" className="mt-2 text-2xl font-bold">{title(alert)}</h2>
           {isAdhan && <p className="mt-1 text-sm opacity-90">{L("হাইয়া আলাস সালাহ · হাইয়া আলাল ফালাহ", "Hayya ʿalas-salah · Hayya ʿalal-falah")}</p>}
           {minutesLeft !== null && alert.step !== "now" && (
@@ -177,7 +178,7 @@ const PrayerAlert = () => {
         <div className="space-y-4 p-5">
           <p className="text-center text-gray-700 dark:text-slate-200">{body(alert)}{mosque && alert.jamaatAt ? ` (${mosque.name})` : ""}</p>
           {adhanEnabled(platform) && (
-            <Button variant={isAdhan ? "primary" : "outline"} className="w-full" onClick={toggleAdhan}>{playing ? `⏹ ${L("আজান থামান", "Stop adhan")}` : `▶ ${L("আজান শুনুন", "Play adhan")}`}</Button>
+            <Button variant={isAdhan ? "primary" : "outline"} className="w-full" onClick={toggleAdhan}>{playing ? L("আজান থামান", "Stop adhan") : L("আজান শুনুন", "Play adhan")}</Button>
           )}
           {user ? (
             <div className="grid gap-2">

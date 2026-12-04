@@ -8,6 +8,8 @@ import { gmailConfigured, sendGmail } from "./gmail.ts";
 import { ATT_ACTIONS, ATT_LABELS, ATT_RESPONSES, attendanceOpenUrl, attendancePushActions, renderAttendanceMessage, renderAttendanceReply } from "./attendanceCore.js";
 import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
+import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrainMessage, renderReportMessage, streaks } from "./brainCore.js";
+import { emailVerifiedMap } from "./scheduler.ts";
 
 type Job = Record<string, any>;
 
@@ -18,7 +20,20 @@ function configurePush(): boolean {
   return true;
 }
 
-export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batch?: number } = {}) {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Run `fn` over items with at most `limit` running at once. */
+async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
+  let i = 0;
+  const worker = async () => { while (i < items.length) { const x = items[i++]; await fn(x); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+/**
+ * Claims jobs due now or within `ahead` seconds (one shard of the users),
+ * waits until each job's exact second and sends them in parallel.
+ */
+export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 12, shard = 0, shards = 1, concurrency = 40 }: { batch?: number; ahead?: number; shard?: number; shards?: number; concurrency?: number } = {}) {
   const settings = await platformSettings(db);
   const global = settings.notifications_global || {};
   const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
@@ -28,7 +43,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
   const { data: siteRow } = await db.from("site_settings").select("value").eq("key", "settings").maybeSingle();
   const brand = emailBrand({ site: (siteRow as any)?.value || {}, platform: settings.branding || {}, siteUrl });
 
-  const { data: claimed, error } = await db.rpc("claim_notification_jobs", { _batch: batch });
+  const { data: claimed, error } = await db.rpc("claim_notification_jobs_window", { _batch: batch, _ahead_seconds: ahead, _shard: shard, _shards: shards });
   if (error) throw error;
   const jobs: Job[] = claimed || [];
   if (!jobs.length) return { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
@@ -74,6 +89,27 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     : { data: [] };
   const attended = new Set((attAnswers || []).map((a: any) => `${a.user_id}|${a.prayer_date}|${a.prayer}`));
   const replies = settings.attendance_replies || {};
+  // Central brain: settings, library texts, users' modes, and who already answered.
+  const brain = normalizeBrain(settings.brain);
+  const brainJobs = jobs.filter((j) => BRAIN_KINDS.includes(j.kind));
+  const brainUsers = [...new Set(brainJobs.map((j) => j.user_id))];
+  const brainDates = [...new Set(brainJobs.map((j) => j.payload?.date).filter(Boolean))];
+  const contentIds = [...new Set(brainJobs.map((j) => j.payload?.content_id).filter(Boolean))];
+  const [{ data: contents }, { data: states }, { data: brainAnswers }] = brainJobs.length
+    ? await Promise.all([
+      contentIds.length ? db.from("brain_messages").select("*").in("id", contentIds) : Promise.resolve({ data: [] }),
+      db.from("user_brain_state").select("*").in("user_id", brainUsers),
+      brainDates.length ? db.from("attendance_responses").select("user_id,prayer_date,prayer").in("user_id", brainUsers).in("prayer_date", brainDates) : Promise.resolve({ data: [] }),
+    ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const contentById = new Map((contents || []).map((c: any) => [c.id, c]));
+  for (const a of (brainAnswers || []) as any[]) attended.add(`${a.user_id}|${a.prayer_date}|${a.prayer === "jumuah" ? "dhuhr" : a.prayer}`);
+  const brainReason = (job: Job) => {
+    if (!BRAIN_KINDS.includes(job.kind)) return null;
+    if (!brain.enabled) return "অ্যাডমিন মূল মস্তিষ্ক বন্ধ করেছেন";
+    const st = (states || []).find((x: any) => x.user_id === job.user_id) || {};
+    return modeSkipReason({ kind: job.kind, stage: job.payload?.stage }, st, new Date(job.scheduled_at), job.payload?.timezone || "Asia/Dhaka");
+  };
   const ruleFor = (job: Job) => job.kind === "rule_test" ? (job.payload?.rule_snapshot || null) : (rulesById.get(job.payload?.rule_id) || null);
   // Gmail daily limit (Bangladesh day): emails already sent today.
   const limit = emailLimit(settings);
@@ -142,7 +178,55 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     return out;
   };
   /** Rule messages: content from the admin's rule, buttons as signed links. */
+  /** Signed one-tap answers for a brain message (same tokens as the attendance question). */
+  const brainTokens = async (job: Job, which: string[]) => {
+    const p = job.payload || {};
+    if (!actionSecret || !job.user_id || !p.date || !p.prayer) return {} as Record<string, any>;
+    const exp = new Date(Date.now() + 36 * 3600000);
+    const out: Record<string, any> = {};
+    for (const r of which) out[r] = await makeRuleToken({ userId: job.user_id, date: p.date, prayer: p.prayer, action: (ATT_ACTIONS as any)[r], ruleId: "-", expiresAt: exp }, actionSecret);
+    return out;
+  };
+  const BRAIN_BUTTONS: Record<string, Record<string, string>> = {
+    bn: { prayed: "নামাজ পড়েছি", not_prayed: "এখনো পড়িনি", qada: "কাজা আদায় করেছি" },
+    en: { prayed: "I prayed", not_prayed: "Not yet", qada: "I made it up" },
+  };
+  const renderBrain = async (job: Job) => {
+    const p = job.payload || {};
+    const lang = p.language === "en" ? "en" : "bn";
+    if (job.kind === "brain_report") {
+      const [{ data: rows }, { data: recent }] = await Promise.all([
+        db.from("prayer_tracking").select("prayer_date,prayer,status").eq("user_id", job.user_id).gte("prayer_date", p.from).lte("prayer_date", p.to),
+        db.from("prayer_tracking").select("prayer_date,prayer,status").eq("user_id", job.user_id).gte("prayer_date", new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10)),
+      ]);
+      const sum = periodSummary(rows || [], { from: p.from, to: p.to });
+      const msg: any = renderReportMessage(p, sum, streaks(recent || [], p.to));
+      msg.link = "/namaz/dashboard";
+      msg.subject = msg.title;
+      msg.text = msg.body;
+      msg.inbox = [{ label: lang === "en" ? "Open my dashboard" : "আমার ড্যাশবোর্ড দেখুন", url: "/namaz/dashboard" }];
+      return msg;
+    }
+    const content = p.content_id ? contentById.get(p.content_id) || null : null;
+    const msg: any = renderBrainMessage({ ...p, kind: job.kind }, content);
+    const which = job.kind === "brain_ask" ? ["prayed", "not_prayed", "qada"] : job.kind === "brain_missed" ? ["qada", "prayed"] : ["prayed"];
+    const tokens = await brainTokens(job, which);
+    const urls = Object.fromEntries(Object.entries(tokens).map(([r, t]) => [r, `${siteUrl}/namaz/action?${new URLSearchParams(t as any).toString()}`]));
+    msg.link = p.adhan ? `/namaz?adhan=${p.prayer}` : job.kind === "brain_ask" ? attendanceOpenUrl(p) : `/namaz?prayer=${p.prayer}`;
+    msg.inbox = [
+      ...(p.adhan ? [{ label: lang === "en" ? "Play the adhan" : "আজান শুনুন", url: `/namaz?adhan=${p.prayer}` }] : []),
+      ...which.filter((r) => urls[r]).map((r) => ({ label: BRAIN_BUTTONS[lang][r], url: urls[r], kind: r })),
+    ];
+    msg.brainPush = {
+      actions: which.slice(0, 2).filter((r) => tokens[r]).map((r) => ({ action: (ATT_ACTIONS as any)[r], title: BRAIN_BUTTONS[lang][r] })),
+      respond: Object.fromEntries(which.filter((r) => tokens[r]).map((r) => [(ATT_ACTIONS as any)[r], tokens[r]])),
+    };
+    msg.subject = msg.title;
+    msg.text = msg.body;
+    return msg;
+  };
   const render = async (job: Job) => {
+    if (BRAIN_KINDS.includes(job.kind)) return await renderBrain(job);
     if (job.kind === "attendance") {
       const schedule = schedulesById.get(job.payload?.schedule_id);
       if (!schedule) return null;
@@ -174,7 +258,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     msg.push = rulePushActions(rule, job.payload || {}, { adhanUrl: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault), respondTokens: tokens });
     // Inbox (bell) buttons: "আজান শুনুন", the rule's links and its one-tap answers.
     msg.inbox = [
-      ...(job.payload?.adhan ? [{ label: "🔊 আজান শুনুন", url: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault) }] : []),
+      ...(job.payload?.adhan ? [{ label: "আজান শুনুন", url: ruleOpenUrl({ ...(job.payload || {}), adhan: true }, adhanDefault) }] : []),
       ...((rule.buttons || []) as any[]).map((b: any) => b?.action === "link" ? { label: b.label, url: b.url }
         : actionUrls[b?.action] ? { label: b.label, url: actionUrls[b.action], kind: b.action } : null).filter(Boolean),
     ];
@@ -182,11 +266,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     return msg;
   };
 
-  const verified = new Map<string, boolean>();
-  for (const id of userIds) {
-    const { data } = await db.auth.admin.getUserById(id);
-    verified.set(id, Boolean(data?.user?.email_confirmed_at));
-  }
+  // Email-verified flags only matter for Gmail jobs; looked up in parallel.
+  const verified = await emailVerifiedMap(db, [...new Set(jobs.filter((j) => j.channel === "email").map((j) => j.user_id).filter(Boolean))]);
 
   /**
    * Bell inbox: every message that goes out (push, Gmail or in-app) is also kept in the
@@ -198,8 +279,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
     if (job.kind === "jamaat_reminder" && msg.token && msg.link) {
       const en = job.payload?.language === "en";
       return [
-        { label: en ? "✅ I prayed" : "✅ নামাজ পড়েছি", url: `${msg.link}&r=prayed`, kind: "prayed" },
-        { label: en ? "🧎 Getting ready" : "🧎 প্রস্তুত হচ্ছি", url: `${msg.link}&r=preparing`, kind: "preparing" },
+        { label: en ? "I prayed" : "নামাজ পড়েছি", url: `${msg.link}&r=prayed`, kind: "prayed" },
+        { label: en ? "Getting ready" : "প্রস্তুত হচ্ছি", url: `${msg.link}&r=preparing`, kind: "preparing" },
       ];
     }
     return [];
@@ -251,16 +332,28 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       const isNow = Number(job.payload?.minutes) === 0;
       // Before the jamaat: "Preparing" / "Later". When it starts: "Going" / "Later".
       const actions = isNow
-        ? (en ? [{ action: "going", title: "✅ Going to pray" }, { action: "later", title: "⏰ I'll pray later" }]
-          : [{ action: "going", title: "✅ নামাজে যাচ্ছি" }, { action: "later", title: "⏰ পরে পড়ব" }])
-        : (en ? [{ action: "preparing", title: "🧎 Getting ready" }, { action: "later", title: "⏰ I'll pray later" }]
-          : [{ action: "preparing", title: "🧎 প্রস্তুত হচ্ছি" }, { action: "later", title: "⏰ পরে পড়ব" }]);
+        ? (en ? [{ action: "going", title: "Going to pray" }, { action: "later", title: "I'll pray later" }]
+          : [{ action: "going", title: "নামাজে যাচ্ছি" }, { action: "later", title: "পরে পড়ব" }])
+        : (en ? [{ action: "preparing", title: "Getting ready" }, { action: "later", title: "I'll pray later" }]
+          : [{ action: "preparing", title: "প্রস্তুত হচ্ছি" }, { action: "later", title: "পরে পড়ব" }]);
       // The adhan message opens the pop-up that plays the adhan; the "get ready"
       // reminders before it and the ones after it open the pop-up without the sound.
       const isAdhan = Boolean(job.payload?.adhan);
       const openUrl = job.payload?.prayer ? `/namaz?${isAdhan ? "adhan" : "prayer"}=${job.payload.prayer}` : msg.link;
       const isAdhanRule = Boolean(job.payload?.adhan);
-      const payload = JSON.stringify(job.kind === "attendance" && msg.att
+      const brainLoud = ["adhan", "urgent", "jamaat"].includes(job.payload?.stage) || ["brain_ask", "brain_missed"].includes(job.kind);
+      const payload = JSON.stringify(msg.brainPush
+        ? {
+          title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.tag || job.idempotency_key,
+          brand: brand.siteName || "", step: job.kind === "brain_step" && Number(job.payload?.total) > 1 ? `${job.payload.step}/${job.payload.total}` : "",
+          requireInteraction: brainLoud, adhan: Boolean(job.payload?.adhan), audio: job.payload?.adhan ? adhanDefault : null,
+          attendance: job.kind === "brain_ask", important: Boolean(job.payload?.important),
+          vibrate: job.payload?.adhan ? [800, 300, 800, 300, 800, 300, 1200] : brainLoud ? [400, 200, 400, 200, 700] : [300, 150, 300],
+          actions: msg.brainPush.actions, respond_url: ruleActionFn, respond_map: msg.brainPush.respond,
+        }
+        : job.kind === "brain_report"
+        ? { title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.dedupe || job.idempotency_key, brand: brand.siteName || "" }
+        : job.kind === "attendance" && msg.att
         ? {
           title: msg.title, body: msg.body, url: msg.link, tag: job.payload?.tag || job.idempotency_key, requireInteraction: true,
           attendance: true, vibrate: [400, 200, 400, 200, 700],
@@ -323,7 +416,10 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
   }
 
   const counts: Record<string, number> = { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
-  for (const job of jobs) {
+  await pool(jobs, concurrency, async (job: Job) => {
+    // Claimed a few seconds early: wait for the exact second it is planned for.
+    const wait = new Date(job.scheduled_at).getTime() - Date.now();
+    if (wait > 0) await sleep(Math.min(wait, (ahead + 2) * 1000));
     const prefs = (prefsRows || []).find((p: any) => p.user_id === job.user_id);
     const profile = (profiles || []).find((p: any) => p.id === job.user_id);
     const outcome = await processJob(job, {
@@ -336,7 +432,8 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
         sectionOn: job.payload?.prayer_key ? sectionEnabled(sections || [], job.payload.prayer_key, job.channel) : true,
         duplicate: Boolean(dedupeKey(job) && sentKeys.has(dedupeKey(job))),
         schedule: job.kind === "attendance" ? (schedulesById.get(job.payload?.schedule_id) || null) : null,
-        attended: job.kind === "attendance" && attended.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`),
+        attended: (job.kind === "attendance" || BRAIN_KINDS.includes(job.kind)) && attended.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`),
+        brainReason: brainReason(job),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);
@@ -347,7 +444,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 200 }: { batc
       })));
     }
     counts.processed++; counts[outcome.update.status] = (counts[outcome.update.status] || 0) + 1;
-  }
+  });
   if (counts.failed > 0) await healthLog(db, "dispatcher", "warning", `${counts.failed} job(s) failed permanently`, counts);
   return counts;
 }

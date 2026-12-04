@@ -679,4 +679,79 @@ do $$ begin
   assert not exists (select 1 from public.in_app_notifications where mirror_key = 'k:jamaat:1'), 'B cannot read A inbox';
 end $$;
 reset role;
+
+-- ---------- Central brain: personal calendar, modes, guardian view, monitor ----------
+reset role;
+select set_config('test.b_member', (select member_id from public.profiles where id = '00000000-0000-0000-0000-00000000000b'), false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin
+  insert into public.user_jamaat_schedules (user_id, prayer, jamaat_time, start_date, end_date) values (auth.uid(), 'isha', '20:30', '2026-12-04', '2026-12-31');
+  insert into public.user_brain_state (user_id, quiet_enabled, mode) values (auth.uid(), true, 'travel');
+  begin
+    insert into public.user_jamaat_schedules (user_id, prayer, jamaat_time, start_date) values ('00000000-0000-0000-0000-00000000000b', 'isha', '20:30', '2026-12-04');
+    raise exception 'FAIL: wrote another user schedule';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_live_monitor();
+    raise exception 'FAIL: user read the live monitor';
+  exception when insufficient_privilege then null; end;
+  perform public.guardian_invite(current_setting('test.b_member'));
+  assert (select count(*) from public.guardian_list()) = 1, 'owner sees the pending share';
+  assert (public.my_rank() ? 'total'), 'rank returns totals only';
+  raise notice 'PASS personal calendar, modes, guardian invite';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ declare _l uuid; begin
+  assert not exists (select 1 from public.user_jamaat_schedules), 'B cannot read A schedules';
+  assert not exists (select 1 from public.user_brain_state), 'B cannot read A modes';
+  select id into _l from public.guardian_links where viewer_id = auth.uid();
+  begin
+    perform * from public.guardian_progress(_l, '2026-12-01', '2026-12-04');
+    raise exception 'FAIL: progress visible before consent';
+  exception when insufficient_privilege then null; end;
+  perform public.guardian_respond(_l, true);
+  perform * from public.guardian_progress(_l, '2026-12-01', '2026-12-04');
+  assert exists (select 1 from public.in_app_notifications where kind = 'guardian'), 'viewer got the invite in the inbox';
+  raise notice 'PASS guardian view needs consent';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+do $$ begin
+  perform public.guardian_revoke((select id from public.guardian_links where owner_id = auth.uid()));
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+set role authenticated;
+do $$ begin
+  begin
+    perform * from public.guardian_progress((select id from public.guardian_links where viewer_id = auth.uid()), '2026-12-01', '2026-12-04');
+    raise exception 'FAIL: progress visible after revoke';
+  exception when insufficient_privilege then null; end;
+  raise notice 'PASS guardian revoke';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ff');
+set role authenticated;
+do $$ begin
+  assert (public.admin_live_monitor() ? 'stream'), 'super admin reads the live monitor';
+  raise notice 'PASS live monitor for admins';
+end $$;
+reset role;
+do $$ begin
+  insert into public.notification_jobs (user_id, channel, kind, template_key, payload, scheduled_at, idempotency_key)
+  values ('00000000-0000-0000-0000-00000000000a', 'push', 'brain_step', 'brain_step', '{"date":"2026-12-04","prayer":"dhuhr"}', now() + interval '1 hour', 'test:brain:1'),
+         ('00000000-0000-0000-0000-00000000000a', 'push', 'brain_step', 'brain_step', '{"date":"2026-12-04","prayer":"asr"}', now() + interval '1 hour', 'test:brain:2');
+  insert into public.prayer_tracking (user_id, prayer_date, prayer, status) values ('00000000-0000-0000-0000-00000000000a', '2026-12-04', 'dhuhr', 'jamaat')
+  on conflict (user_id, prayer_date, prayer) do update set status = 'jamaat';
+  assert (select status from public.notification_jobs where idempotency_key = 'test:brain:1') = 'cancelled', 'prayed mark stops that prayer';
+  assert (select status from public.notification_jobs where idempotency_key = 'test:brain:2') = 'pending', 'other prayers continue';
+  assert public.namaz_strip_emoji('আলহামদুলিল্লাহ 🤲 হাজিরা ✅') = 'আলহামদুলিল্লাহ হাজিরা', 'emoji stripped';
+  assert not exists (select 1 from public.claim_notification_jobs_window(500, 12, 0, 1) c where c.idempotency_key like 'test:brain:%'), 'future jobs are not claimed early';
+  raise notice 'PASS brain stop on mark, emoji cleanup, precise claim';
+end $$;
+
 select 'ALL RLS TESTS PASSED' as result;

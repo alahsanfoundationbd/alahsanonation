@@ -187,7 +187,7 @@ export function NamazProfile() {
       <div className="text-sm">
         <p>{t("signedInAs")}: <strong>{user.email}</strong></p>
         {profile?.member_id && <p className="mt-1">{lang === "en" ? "Your ID" : "আপনার আইডি"}: <strong className="font-mono">{profile.member_id}</strong> <span className="text-xs text-gray-500">{lang === "en" ? "(every message goes to this ID's inbox)" : "(সব বার্তা এই আইডির ইনবক্সে যায়)"}</span></p>}
-        <p className="mt-1">{emailVerified ? <span className="text-blue-600">✓ {t("emailVerified")}</span> : <span className="text-blue-600">{t("emailUnverified")}</span>}</p>
+        <p className="mt-1">{emailVerified ? <span className="text-blue-600">{t("emailVerified")}</span> : <span className="text-blue-600">{t("emailUnverified")}</span>}</p>
       </div>
       <form onSubmit={save} className="space-y-3">
         <Field label={t("fullName")}><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field>

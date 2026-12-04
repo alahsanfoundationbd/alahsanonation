@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
 import OneTapReminder from "../components/OneTapReminder";
+import MyStateCard from "../components/MyStateCard";
 import { useJamaat, announceJamaatChange } from "../hooks/useJamaat";
 import { BD_DISTRICTS, BD_DIVISIONS } from "../data/bangladesh";
 import { zonedDateString } from "../lib/prayer";
@@ -98,7 +100,7 @@ const Notifications = () => {
       <Card>
         <SectionTitle>{L("আমার জেলা ও মসজিদ", "My district and mosque")}</SectionTitle>
         <p className="mb-3 text-sm text-gray-600 dark:text-slate-300">
-          {L("জেলা অনুযায়ী ওয়াক্তের সময় আসে। মসজিদ অনুযায়ী আজান ও জামাতের সময় আসে, যা অ্যাডমিন ঠিক করেন।", "Waqt times follow your district. Adhan and jamaat times follow your mosque and are set by the admin.")}
+          {L("জেলা অনুযায়ী ওয়াক্তের সময় আসে। মসজিদ অনুযায়ী আজান ও জামাতের সময় আসে। নিজের মসজিদের জামাতের সময় নিজে দিতে চাইলে ", "Waqt times follow your district. Adhan and jamaat times follow your mosque. To set your own mosque's jamaat times, open ")}<Link to="/namaz/my-mosque" className="text-primary underline">{L("আমার মসজিদ", "My mosque")}</Link>{L(" পেজে যান।", ".")}
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={L("বিভাগ", "Division")}>
@@ -122,6 +124,8 @@ const Notifications = () => {
         </div>
         {!user && <p className="mt-2 text-xs text-gray-500">{L("মসজিদ বেছে নিতে লগইন করুন।", "Sign in to pick a mosque.")}</p>}
       </Card>
+
+      <MyStateCard />
 
       {user && prefs && (
         <Card>

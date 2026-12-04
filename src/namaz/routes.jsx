@@ -15,6 +15,8 @@ const JamaatRespond = lazy(() => import("./pages/JamaatRespond"));
 const RuleAction = lazy(() => import("./pages/RuleAction"));
 const Report = lazy(() => import("./pages/Report"));
 const JamaatCalendar = lazy(() => import("./pages/JamaatCalendar"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const MyMosque = lazy(() => import("./pages/MyMosque"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
 const Login = auth("NamazLogin");
@@ -46,6 +48,8 @@ export const namazRoute = {
     { path: "tracker", element: <S><Tracker /></S> },
     { path: "report", element: <S><Report /></S> },
     { path: "jamaat", element: <S><JamaatCalendar /></S> },
+    { path: "dashboard", element: <S><Dashboard /></S> },
+    { path: "my-mosque", element: <S><MyMosque /></S> },
     // Location now lives on the Reminders page (district + mosque); old links still work.
     { path: "settings", element: <Navigate to="/namaz/notifications" replace /> },
     { path: "notifications", element: <S><Notifications /></S> },

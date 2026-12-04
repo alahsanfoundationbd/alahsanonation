@@ -66,12 +66,12 @@ const JamaatCalendar = () => {
           <Button variant="ghost" onClick={() => window.print()}>{L("প্রিন্ট", "Print")}</Button>
           {isAdmin && (
             <Link to="/namaz/admin/jamaat-calendar" className="btn btn-sm rounded-xl bg-primary text-white hover:bg-primary/90">
-              ✏️ {L("জামাত এডিট করুন", "Edit jamaat")}
+              {L("জামাত এডিট করুন", "Edit jamaat")}
             </Link>
           )}
         </div>
       }>
-        🕌 {L("জামাতের ক্যালেন্ডার", "Jamaat calendar")} — {title}
+        {L("জামাতের ক্যালেন্ডার", "Jamaat calendar")} — {title}
       </SectionTitle>
       {mosques.length === 0 ? <Notice tone="gold">{L("এখনো কোনো মসজিদ যোগ করা হয়নি। অ্যাডমিন মসজিদ যোগ করলে এখানে জামাতের সময় দেখা যাবে।", "No mosque has been added yet. Jamaat times show here once the admin adds one.")}</Notice> : (
         <>

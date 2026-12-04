@@ -6,8 +6,8 @@ export const TRACKABLE = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 export const trackerPrayer = (p) => (p === "jumuah" ? "dhuhr" : TRACKABLE.includes(p) ? p : null);
 
 export const VIA_LABELS = {
-  bn: { push: "📱 ফোনে", gmail: "✉️ Gmail", in_app: "🔔 অ্যাপে" },
-  en: { push: "📱 Phone", gmail: "✉️ Gmail", in_app: "🔔 App" },
+  bn: { push: "ফোনে", gmail: "Gmail", in_app: "অ্যাপে" },
+  en: { push: "Phone", gmail: "Gmail", in_app: "App" },
 };
 
 export const KIND_LABELS = {
@@ -15,13 +15,33 @@ export const KIND_LABELS = {
     prayer_reminder: "নামাজের রিমাইন্ডার", jamaat_reminder: "জামাত", jamaat_alert15: "জামাতের ১৫ মিনিট আগে", nasihat: "নসিহত",
     attendance: "হাজিরা", attendance_reply: "হাজিরা", announcement: "অ্যাডমিনের বার্তা", welcome: "স্বাগতম", congrats: "অভিনন্দন",
     rule_reminder: "রিমাইন্ডার", rule_followup: "রিমাইন্ডার", rule_snooze: "রিমাইন্ডার", rule_manual: "অ্যাডমিনের বার্তা", rule_test: "টেস্ট", test: "টেস্ট",
+    brain_step: "নামাজের আহ্বান", brain_ask: "হাজিরা", brain_last_call: "শেষ সতর্কতা", brain_missed: "ছুটে যাওয়া নামাজ", brain_report: "প্রতিবেদন",
+    guardian: "অগ্রগতি শেয়ার", sehri: "সেহরি", iftar: "ইফতার",
   },
   en: {
     prayer_reminder: "Prayer reminder", jamaat_reminder: "Jamaat", jamaat_alert15: "15 min before jamaat", nasihat: "Nasihat",
     attendance: "Attendance", attendance_reply: "Attendance", announcement: "Admin message", welcome: "Welcome", congrats: "Congratulations",
     rule_reminder: "Reminder", rule_followup: "Reminder", rule_snooze: "Reminder", rule_manual: "Admin message", rule_test: "Test", test: "Test",
+    brain_step: "Prayer call", brain_ask: "Attendance", brain_last_call: "Last call", brain_missed: "Missed prayer", brain_report: "Report",
+    guardian: "Progress sharing", sehri: "Sehri", iftar: "Iftar",
   },
 };
+
+/** Categories (like Gmail tabs) a message belongs to. */
+export const INBOX_CATEGORIES = ["prayer", "attendance", "report", "admin"];
+export function inboxCategory(kind = "") {
+  const k = String(kind || "");
+  if (["attendance", "attendance_reply", "brain_ask", "congrats"].includes(k)) return "attendance";
+  if (["brain_report", "guardian"].includes(k)) return "report";
+  if (["announcement", "rule_manual", "welcome", "test", "rule_test"].includes(k)) return "admin";
+  return "prayer";
+}
+/** Text search over title and body (case-insensitive). */
+export function searchItems(items = [], q = "") {
+  const t = String(q || "").trim().toLowerCase();
+  if (!t) return items;
+  return items.filter((i) => `${i.title || ""} ${i.body || ""}`.toLowerCase().includes(t));
+}
 
 /** Inbox folders, like Gmail. */
 export const INBOX_FOLDERS = ["all", "unread", "starred", "trash"];

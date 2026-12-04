@@ -37,7 +37,7 @@ const AttendanceToday = ({ times, today, now }) => {
   return (
     <Card>
       <SectionTitle right={<Link to="/namaz/tracker" className="text-sm text-primary hover:underline">{L("ট্র্যাকার", "Tracker")}</Link>}>
-        📝 {L("আজকের হাজিরা", "Today's attendance")} <span className="text-sm font-normal text-gray-500">({new Intl.NumberFormat(lang === "en" ? "en" : "bn-BD").format(done)}/{new Intl.NumberFormat(lang === "en" ? "en" : "bn-BD").format(started.length)})</span>
+        {L("আজকের হাজিরা", "Today's attendance")} <span className="text-sm font-normal text-gray-500">({new Intl.NumberFormat(lang === "en" ? "en" : "bn-BD").format(done)}/{new Intl.NumberFormat(lang === "en" ? "en" : "bn-BD").format(started.length)})</span>
       </SectionTitle>
       {started.length === 0 ? <p className="text-sm text-gray-500">{L("আজকের প্রথম ওয়াক্ত এখনো শুরু হয়নি।", "No waqt has started yet today.")}</p> : (
         <ul className="divide-y divide-gray-100 dark:divide-slate-700">

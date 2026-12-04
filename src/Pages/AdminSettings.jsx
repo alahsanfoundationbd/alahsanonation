@@ -309,16 +309,16 @@ const AdminSettings = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600">জামাতের ক্যালেন্ডার মেনু</label>
+                <label className="block text-xs font-semibold text-gray-600">আমার মসজিদ মেনু</label>
                 <input
                   type="text"
-                  value={form.navJamaatText || ""}
-                  onChange={(e) => setForm({ ...form, navJamaatText: e.target.value })}
+                  value={form.navMosqueText || ""}
+                  onChange={(e) => setForm({ ...form, navMosqueText: e.target.value })}
                   className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600">ট্র্যাকার মেনু</label>
+                <label className="block text-xs font-semibold text-gray-600">হাজিরা মেনু</label>
                 <input
                   type="text"
                   value={form.navTrackerText || ""}
@@ -336,11 +336,11 @@ const AdminSettings = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600">রিপোর্ট মেনু</label>
+                <label className="block text-xs font-semibold text-gray-600">ড্যাশবোর্ড মেনু</label>
                 <input
                   type="text"
-                  value={form.navReportText || ""}
-                  onChange={(e) => setForm({ ...form, navReportText: e.target.value })}
+                  value={form.navDashboardText || ""}
+                  onChange={(e) => setForm({ ...form, navDashboardText: e.target.value })}
                   className={inputClass}
                 />
               </div>

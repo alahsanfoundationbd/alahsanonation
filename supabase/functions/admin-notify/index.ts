@@ -6,6 +6,7 @@
 //   cancel_announcement {id}    → cancels a scheduled announcement and its waiting messages
 //   replan                      → runs the scheduler now (after editing rules)
 //   email_stats                 → Gmail sent/failed today and the daily limit
+//   test_brain {prayer, stage}  → one sample message of the central brain to the admin only
 // Only the super admin may call this function.
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 import { adminClient, corsHeaders, enqueue, env, json, platformSettings } from "../_shared/server.ts";
@@ -51,8 +52,26 @@ Deno.serve(async (req) => {
           user_id: user.id, channel, kind: "rule_test", template_key: "rule", scheduled_at: now.toISOString(), max_attempts: 1,
           idempotency_key: `${user.id}:${channel}:rule_test:${minute}:${crypto.randomUUID()}`, payload,
         })));
-        const result = await deliverDueJobs(db, { batch: 20 });
+        const result = await deliverDueJobs(db, { batch: 20, ahead: 0 });
         return json({ ok: true, channels, result });
+      }
+      case "test_brain": {
+        const prayer = ["fajr", "dhuhr", "asr", "maghrib", "isha"].includes(b.prayer) ? b.prayer : "dhuhr";
+        const stage = ["approach", "start", "prepare", "adhan", "remind", "urgent", "jamaat"].includes(b.stage) ? b.stage : "start";
+        const kind = b.stage === "ask" ? "brain_ask" : b.stage === "missed" ? "brain_missed" : "brain_step";
+        const { data: subs } = await db.from("push_subscriptions").select("id").eq("user_id", user.id).eq("is_active", true).limit(1);
+        const minute = Math.floor(now.getTime() / 60000);
+        const payload = {
+          prayer, date: today, timezone: BD_TZ, stage: kind === "brain_step" ? stage : b.stage, step: 3, total: 15, place: "",
+          waqt_at: now.toISOString(), jamaat_at: new Date(now.getTime() + 30 * 60000).toISOString(), language: "bn", test: true,
+          ...(stage === "adhan" && kind === "brain_step" ? { adhan: true } : {}),
+        };
+        await enqueue(db, [subs?.length ? "push" : "in_app"].map((channel) => ({
+          user_id: user.id, channel, kind, template_key: kind, scheduled_at: now.toISOString(), max_attempts: 1,
+          idempotency_key: `${user.id}:${channel}:brain_test:${minute}:${crypto.randomUUID()}`, payload,
+        })));
+        const result = await deliverDueJobs(db, { batch: 20, ahead: 0 });
+        return json({ ok: true, result });
       }
       case "send_rule_now": {
         const { data: raw } = await db.from("notification_rules").select("*").eq("id", b.rule_id).maybeSingle();

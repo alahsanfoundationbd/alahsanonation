@@ -41,10 +41,10 @@ const Navbar = () => {
       </li>
       <li>
         <NavLink
-          to="/namaz/jamaat"
+          to="/namaz/my-mosque"
           className={({ isActive }) => (isActive ? activeStyle : "")}
         >
-          {settings.navJamaatText || "জামাতের ক্যালেন্ডার"}
+          {settings.navMosqueText || "আমার মসজিদ"}
         </NavLink>
       </li>
       <li>
@@ -52,15 +52,15 @@ const Navbar = () => {
           to="/namaz/tracker"
           className={({ isActive }) => (isActive ? activeStyle : "")}
         >
-          {settings.navTrackerText || "ট্র্যাকার"}
+          {settings.navTrackerText || "হাজিরা"}
         </NavLink>
       </li>
       <li>
         <NavLink
-          to="/namaz/report"
+          to="/namaz/dashboard"
           className={({ isActive }) => (isActive ? activeStyle : "")}
         >
-          {settings.navReportText || "রিপোর্ট"}
+          {settings.navDashboardText || "ড্যাশবোর্ড"}
         </NavLink>
       </li>
       <li>
@@ -184,7 +184,7 @@ const Navbar = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/namaz/inbox">নোটিফিকেশন</Link>
+                <Link to="/namaz/inbox">ইনবক্স</Link>
               </li>
               {isAdminUser(user) && (
                 <>

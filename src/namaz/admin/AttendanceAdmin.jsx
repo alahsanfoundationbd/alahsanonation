@@ -146,8 +146,8 @@ function Schedules() {
             </div>
             {r.is_active && <Button variant="outline" className="!min-h-0 !px-2 !py-1 text-xs" onClick={() => test(r)} title="আসল ইঞ্জিন দিয়ে শুধু আপনাকে এখনই পাঠান">আমাকে পরীক্ষা পাঠান</Button>}
             <input type="checkbox" className="toggle toggle-primary toggle-sm" aria-label="চালু/বন্ধ" checked={r.is_active} onChange={(e) => toggle(r, e.target.checked)} />
-            <Button variant="ghost" className="!min-h-0" onClick={() => setEditing({ ...r, fixed_time: r.fixed_time || "", email_subject: r.email_subject || "" })}>✎</Button>
-            <Button variant="ghost" className="!min-h-0 text-red-600" onClick={() => remove(r)}>✕</Button>
+            <Button variant="ghost" className="!min-h-0" onClick={() => setEditing({ ...r, fixed_time: r.fixed_time || "", email_subject: r.email_subject || "" })}>এডিট</Button>
+            <Button variant="ghost" className="!min-h-0 text-red-600" onClick={() => remove(r)}>মুছুন</Button>
           </li>
         ))}
       </ul>

@@ -84,7 +84,7 @@ const Tracker = () => {
         </ul>
       </Card>
       <Card>
-        <SectionTitle right={<Link to="/namaz/report" className="text-sm text-primary hover:underline">📊 {lang === "en" ? "Weekly · monthly · yearly report" : "সাপ্তাহিক · মাসিক · বার্ষিক রিপোর্ট"}</Link>}>{t("last7")}</SectionTitle>
+        <SectionTitle right={<Link to="/namaz/report" className="text-sm text-primary hover:underline">{lang === "en" ? "Weekly · monthly · yearly report" : "সাপ্তাহিক · মাসিক · বার্ষিক রিপোর্ট"}</Link>}>{t("last7")}</SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[480px] text-center text-sm">
             <thead><tr><th className="p-2 text-start">{t("date")}</th>{PRAYERS.map((p) => <th key={p} className="p-2">{prayerLabel(p, lang)}</th>)}</tr></thead>

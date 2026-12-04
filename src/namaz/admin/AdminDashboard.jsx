@@ -19,9 +19,12 @@ import SimplePrayerAdmin, { SimpleOverview } from "./SimplePrayerAdmin";
 import { SIMPLE_PRAYERS } from "./simplePrayer";
 import AttendanceAdmin from "./AttendanceAdmin";
 import EngineStatus from "./EngineStatus";
+import BrainAdmin from "./BrainAdmin";
+import LiveMonitor from "./LiveMonitor";
+import UserJobs from "./UserJobs";
 import { OLD_ADMIN_PATHS } from "./adminHelpers";
 import { CHANNEL_SHORT, KIND_BN, LANG_BN, ROLE_BN, SECTION_BN, STATUS_BN, TEMPLATE_BN } from "./labels";
-import { FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
+import { FiActivity, FiCpu, FiBarChart2, FiCalendar, FiClock, FiEdit2, FiGrid, FiMenu, FiPlay, FiSend, FiSettings, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
 import { useBranding } from "../../context/BrandingContext";
 import { fromFriendly, toFriendly } from "../lib/placeholders";
 
@@ -80,7 +83,7 @@ function Overview() {
   const stale = (ts, min) => !ts || Date.now() - new Date(ts).getTime() > min * 60000;
   return (
     <>
-      {o?.notifications_paused && <Notice tone="gold">⏸ {L("সব নোটিফিকেশন বন্ধ রাখা আছে", "All notifications are paused")}</Notice>}
+      {o?.notifications_paused && <Notice tone="gold">{L("সব নোটিফিকেশন বন্ধ রাখা আছে", "All notifications are paused")}</Notice>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label={L("মোট ব্যবহারকারী", "Users")} value={o?.users} />
         <Stat label={L("৭ দিনে সক্রিয়", "Active (7d)")} value={o?.active_users_7d} />
@@ -122,6 +125,7 @@ function Users() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
+  const [open, setOpen] = useState(null);
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("admin_list_users", { _search: q || null, _limit: 50, _offset: page * 50 });
     if (error) toast.error(error.message); else setRows(data || []);
@@ -142,9 +146,9 @@ function Users() {
               const isSuper = u.roles?.includes("super_admin"); const self = u.id === me.id;
               return (
                 <tr key={u.id} className={`border-t border-gray-100 dark:border-slate-700 ${!u.is_active ? "opacity-60" : ""}`}>
-                  <td className="p-2"><p className="font-medium">{u.full_name || "—"}</p><p className="text-xs text-gray-500">{u.email}</p>{u.member_id && <p className="font-mono text-xs text-primary">{u.member_id}</p>}</td>
+                  <td className="p-2"><button type="button" className="text-start font-medium text-primary hover:underline" onClick={() => setOpen(u)}>{u.full_name || "—"}</button><p className="text-xs text-gray-500">{u.email}</p>{u.member_id && <p className="font-mono text-xs text-primary">{u.member_id}</p>}</td>
                   <td className="p-2">{(u.roles || []).map((r) => <span key={r} className={`me-1 rounded-full px-2 py-0.5 text-xs ${r === "super_admin" ? "bg-primary text-white" : r === "admin" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"}`}>{L(ROLE_BN[r] || r, r)}</span>)}</td>
-                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-blue-600">⏸</span>}</td>
+                  <td className="p-2 text-xs">{[u.in_app_enabled && L(CHANNEL_SHORT.in_app, "in-app"), u.email_enabled && L(CHANNEL_SHORT.email, "email"), u.push_enabled && `${L(CHANNEL_SHORT.push, "push")} (${u.push_devices})`].filter(Boolean).join(", ") || "—"}{u.admin_paused && <span className="ms-1 text-blue-600">{L("(বিরতি)", "(paused)")}</span>}</td>
                   <td className="p-2 text-xs">{fmt(u.last_seen_at)}</td>
                   <td className="p-2">
                     {!isSuper && !self && (
@@ -161,6 +165,8 @@ function Users() {
         </table>
       </div>
       <div className="mt-3 flex gap-2"><Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</Button><Button variant="outline" disabled={rows.length < 50} onClick={() => setPage(page + 1)}>›</Button></div>
+      <p className="mt-2 text-xs text-gray-500">{L("নাম চাপলে ওই ব্যবহারকারীর কাছে কখন কোন বার্তা গেছে ও যাবে, তা দেখা ও থামানো যায়।", "Click a name to see and stop that user's messages.")}</p>
+      {open && <UserJobs user={open} onClose={() => setOpen(null)} />}
     </Card>
   );
 }
@@ -894,6 +900,8 @@ function Settings() {
 // and a small "আরও" group. Everything else runs in the background engine.
 const MENU = [
   ["", FiGrid, "সারাংশ", "Overview"],
+  ["monitor", FiActivity, "লাইভ মনিটর", "Live monitor"],
+  ["brain", FiCpu, "মূল মস্তিষ্ক", "Central brain"],
   ...SIMPLE_PRAYERS.map((p) => [`prayer/${p}`, FiClock, SECTION_BN[p], p]),
   ["calendar", FiCalendar, "ক্যালেন্ডার", "Calendar"],
 ];
@@ -1001,6 +1009,8 @@ const AdminDashboard = () => {
         )}
         <Routes>
           <Route index element={<Dashboard />} />
+          <Route path="monitor" element={<LiveMonitor />} />
+          <Route path="brain" element={<BrainAdmin />} />
           <Route path="prayer/:prayer" element={<SimplePrayerAdmin />} />
           <Route path="prayer" element={<Navigate to="/namaz/admin/prayer/fajr" replace />} />
           <Route path="calendar/*" element={<Calendars />} />

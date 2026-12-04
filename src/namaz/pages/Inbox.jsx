@@ -1,15 +1,31 @@
+/* eslint-disable react/prop-types */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { FaArrowLeft, FaBell, FaCheckDouble, FaEnvelope, FaRegStar, FaStar, FaTrash, FaUndo } from "react-icons/fa";
+import { FaArrowLeft, FaCheckDouble, FaEnvelope, FaRegStar, FaStar, FaTrash, FaUndo } from "react-icons/fa";
+import { FiAlertCircle, FiBarChart2, FiBell, FiBookOpen, FiCheckSquare, FiInbox, FiSearch, FiSpeaker, FiStar, FiTrash2, FiUsers, FiVolume2, FiMail } from "react-icons/fi";
 import { useBranding } from "../../context/BrandingContext";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Spinner } from "../components/ui";
 import { currentSubscription, pushSupported, subscribePush } from "../lib/push";
-import { INBOX_FOLDERS, KIND_LABELS, VIA_LABELS, actionTarget, folderItems, hasPrayedAction, trackerPrayer, upsertItem } from "../lib/inbox";
+import { INBOX_CATEGORIES, INBOX_FOLDERS, KIND_LABELS, VIA_LABELS, actionTarget, folderItems, hasPrayedAction, inboxCategory, searchItems, trackerPrayer, upsertItem } from "../lib/inbox";
 
 const DONE = ["on_time", "late", "qada", "jamaat"];
 const newestFirst = (list) => [...list].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+/** One calm icon per kind of message (brand blue; important ones stand out). */
+function KindIcon({ n, size = "h-10 w-10" }) {
+  const k = n.kind || "";
+  const Icon = n.meta?.adhan ? FiVolume2
+    : ["brain_missed", "brain_last_call"].includes(k) || n.meta?.important ? FiAlertCircle
+      : inboxCategory(k) === "attendance" ? FiCheckSquare
+        : k === "brain_report" ? FiBarChart2
+          : k === "guardian" ? FiUsers
+            : k === "nasihat" ? FiBookOpen
+              : inboxCategory(k) === "admin" ? FiSpeaker : FiBell;
+  const strong = n.meta?.important || ["brain_missed", "brain_last_call"].includes(k);
+  return <span className={`flex ${size} shrink-0 items-center justify-center rounded-full ${strong ? "bg-primary text-white" : "bg-primary/10 text-primary"}`}><Icon aria-hidden /></span>;
+}
 
 /**
  * Message inbox behind the bell, like Gmail: every message the engine sends to this
@@ -21,6 +37,8 @@ const Inbox = () => {
   const { user, profile, supabase, refreshUnread, lang, timeZone } = useNamaz();
   const { settings: site } = useBranding();
   const [folder, setFolder] = useState("all");
+  const [cat, setCat] = useState("all");
+  const [q, setQ] = useState("");
   const [picked, setPicked] = useState([]);
   const { id: openId } = useParams();
   const navigate = useNavigate();
@@ -51,8 +69,11 @@ const Inbox = () => {
     return () => { supabase.removeChannel(ch); };
   }, [supabase, user]);
 
-  const list = useMemo(() => folderItems(newestFirst(items), folder), [items, folder]);
-  useEffect(() => { setPicked([]); }, [folder]);
+  const list = useMemo(() => {
+    const inFolder = folderItems(newestFirst(items), folder);
+    return searchItems(cat === "all" ? inFolder : inFolder.filter((i) => inboxCategory(i.kind) === cat), q);
+  }, [items, folder, cat, q]);
+  useEffect(() => { setPicked([]); }, [folder, cat]);
 
   // Star / unstar, delete / restore, read / unread (one or many).
   const act = async (ids, action) => {
@@ -128,7 +149,7 @@ const Inbox = () => {
     setBusy("");
     if (error) return toast.error(L("সংরক্ষণ করা যায়নি", "Could not save"));
     setTracked((t) => ({ ...t, [`${n.meta.date}|${prayer}`]: "on_time" }));
-    toast.success(L("আলহামদুলিল্লাহ 🤲 হাজিরা সংরক্ষিত", "Alhamdulillah 🤲 attendance saved"));
+    toast.success(L("আলহামদুলিল্লাহ হাজিরা সংরক্ষিত", "Alhamdulillah attendance saved"));
   };
 
   if (!user) {
@@ -169,7 +190,6 @@ const Inbox = () => {
       )}
     </div>
   );
-  const icon = (n) => (n.meta?.adhan ? "🕌" : n.kind === "nasihat" ? "📿" : n.kind === "congrats" ? "🎉" : n.kind === "announcement" || n.kind === "rule_manual" ? "📢" : "🔔");
 
   const pushBanner = push !== "on" && push !== "checking" && (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
@@ -178,7 +198,7 @@ const Inbox = () => {
           : push === "unsupported" ? L("এই ব্রাউজারে নোটিফিকেশন বাজবে না। iPhone-এ সাইটটি হোম স্ক্রিনে যোগ করে খুলুন।", "This browser can't ring. On iPhone, add the site to the home screen and open it from there.")
             : L("এই ফোনে নোটিফিকেশন বন্ধ। চালু করলে সাইট বন্ধ থাকলেও (শুধু ইন্টারনেট চালু থাকলে) বার্তা বাজবে ও উপরে ভেসে উঠবে।", "Notifications are off on this device. Turn them on so messages ring and pop up even when the site is closed.")}
       </span>
-      {push === "off" && <Button onClick={enablePush} disabled={busy === "push"}>{busy === "push" ? <Spinner /> : L("🔔 নোটিফিকেশন চালু করুন", "🔔 Turn on")}</Button>}
+      {push === "off" && <Button onClick={enablePush} disabled={busy === "push"}>{busy === "push" ? <Spinner /> : L("নোটিফিকেশন চালু করুন", "Turn on")}</Button>}
     </div>
   );
 
@@ -205,7 +225,7 @@ const Inbox = () => {
             <FaArrowLeft aria-hidden /> {L("ইনবক্স", "Inbox")}
           </button>
           <button type="button" className={tool} title={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} aria-label={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")} onClick={() => act([n.id], n.starred_at ? "unstar" : "star")}>
-            {n.starred_at ? <FaStar className="text-amber-500" /> : <FaRegStar />}
+            {n.starred_at ? <FaStar className="text-primary" /> : <FaRegStar />}
           </button>
           <button type="button" className={tool} title={L("অপঠিত করুন", "Mark unread")} aria-label={L("অপঠিত করুন", "Mark unread")} onClick={() => { act([n.id], "unread"); navigate("/namaz/inbox"); }}><FaEnvelope /></button>
           {n.deleted_at
@@ -216,7 +236,7 @@ const Inbox = () => {
           <div className="flex items-center gap-3 bg-primary px-4 py-3 text-white">
             <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" onError={(e) => { e.currentTarget.src = "/namaz-icon-192.png"; }} />
             <p className="min-w-0 flex-1 truncate font-semibold">{siteName}</p>
-            <span className="text-2xl" aria-hidden>{icon(n)}</span>
+            <KindIcon n={n} size="h-9 w-9 !bg-white/15 !text-white" />
           </div>
           <div className="space-y-4 p-4 sm:p-6">
             <header className="space-y-2 border-b border-gray-100 pb-3 dark:border-slate-700">
@@ -234,9 +254,9 @@ const Inbox = () => {
                   ? <Link key={i} to={a.t.href} className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</Link>
                   : <a key={i} href={a.t.href} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-primary/40 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10">{a.label}</a>)}
                 {prayer && n.meta?.date && !hasPrayedAction(n) && (done
-                  ? <span className="rounded-lg bg-green-100 px-4 py-2 text-sm font-medium text-green-800 dark:bg-green-900 dark:text-green-100">✓ {L("হাজিরা দেওয়া হয়েছে", "Attendance given")}</span>
+                  ? <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-4 py-2 text-sm font-medium text-primary dark:bg-slate-800"><FiCheckSquare aria-hidden />{L("হাজিরা দেওয়া হয়েছে", "Attendance given")}</span>
                   : <button type="button" disabled={busy === n.id} onClick={() => markPrayed(n)}
-                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60">✅ {L("নামাজ পড়েছি (হাজিরা)", "I prayed (attendance)")}</button>)}
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">{L("নামাজ পড়েছি (হাজিরা)", "I prayed (attendance)")}</button>)}
               </div>
             )}
           </div>
@@ -259,30 +279,57 @@ const Inbox = () => {
   const emptyText = {
     all: L("এখনো কোনো বার্তা নেই। নামাজের সময় হলে বার্তা এখানে সঙ্গে সঙ্গে চলে আসবে।", "No messages yet. They arrive here instantly at prayer time."),
     unread: L("সব বার্তা পড়া হয়েছে।", "You're all caught up."),
-    starred: L("তারকা দেওয়া বার্তা নেই। গুরুত্বপূর্ণ বার্তায় ☆ চাপুন।", "No starred messages. Tap ☆ on important ones."),
+    starred: L("তারকা দেওয়া বার্তা নেই। গুরুত্বপূর্ণ বার্তায় তারকা চিহ্ন চাপুন।", "No starred messages. Tap the star on important ones."),
     trash: L("ট্র্যাশ খালি।", "Trash is empty."),
   }[folder];
+  const FOLDER_META = {
+    all: [FiInbox, L("ইনবক্স", "Inbox")], unread: [FiMail, L("অপঠিত", "Unread")],
+    starred: [FiStar, L("তারকা", "Starred")], trash: [FiTrash2, L("ট্র্যাশ", "Trash")],
+  };
+  const CAT_LABEL = { all: L("সব", "All"), prayer: L("নামাজ", "Prayer"), attendance: L("হাজিরা", "Attendance"), report: L("প্রতিবেদন", "Reports"), admin: L("ঘোষণা", "Notices") };
+  const num = (x) => (lang === "en" ? String(x) : x.toLocaleString("bn-BD"));
   return (
     <div className="space-y-4">
       {brandBar}
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex flex-1 items-center gap-2 text-xl font-bold text-gray-900 dark:text-white">
-          <FaBell className="text-primary" aria-hidden /> {L("ইনবক্স", "Inbox")}
-          {unreadCount > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{lang === "en" ? `${unreadCount} new` : `${unreadCount.toLocaleString("bn-BD")}টি নতুন`}</span>}
-        </h2>
-        {unreadCount > 0 && <Button variant="outline" onClick={markAllRead} disabled={busy === "all"}><FaCheckDouble aria-hidden /> {L("সব পড়া হয়েছে", "Mark all read")}</Button>}
-        <Button variant="outline" onClick={sendTest} disabled={busy === "test"}>{busy === "test" ? <Spinner /> : L("টেস্ট বার্তা", "Test message")}</Button>
-      </div>
       {pushBanner}
-      <nav className="flex gap-1 overflow-x-auto" aria-label={L("ফোল্ডার", "Folders")}>
-        {INBOX_FOLDERS.map((f) => (
-          <button key={f} type="button" onClick={() => setFolder(f)} aria-pressed={folder === f}
-            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm ${folder === f ? "bg-primary text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-200"}`}>
-            {{ all: L("সব", "All"), unread: L("অপঠিত", "Unread"), starred: L("তারকা", "Starred"), trash: L("ট্র্যাশ", "Trash") }[f]}
-            {counts[f] > 0 && <span className="ms-1 opacity-80">{lang === "en" ? counts[f] : counts[f].toLocaleString("bn-BD")}</span>}
-          </button>
-        ))}
-      </nav>
+      <div className="lg:grid lg:grid-cols-[210px_1fr] lg:gap-4">
+        <aside className="mb-3 space-y-3 lg:mb-0">
+          <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label={L("ফোল্ডার", "Folders")}>
+            {INBOX_FOLDERS.map((f) => {
+              const [Icon, label] = FOLDER_META[f];
+              return (
+                <button key={f} type="button" onClick={() => setFolder(f)} aria-pressed={folder === f}
+                  className={`flex items-center gap-3 whitespace-nowrap rounded-full px-4 py-2 text-sm lg:rounded-e-full lg:rounded-s-none ${folder === f ? "bg-primary/15 font-semibold text-primary" : "text-gray-700 hover:bg-gray-100 dark:text-slate-200 dark:hover:bg-slate-800"}`}>
+                  <Icon aria-hidden /> <span className="flex-1 text-start">{label}</span>
+                  {counts[f] > 0 && <span className="text-xs">{num(counts[f])}</span>}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="hidden space-y-2 lg:block">
+            {unreadCount > 0 && <Button variant="outline" className="w-full" onClick={markAllRead} disabled={busy === "all"}><FaCheckDouble aria-hidden /> {L("সব পড়া হয়েছে", "Mark all read")}</Button>}
+            <Button variant="ghost" className="w-full" onClick={sendTest} disabled={busy === "test"}>{busy === "test" ? <Spinner /> : L("টেস্ট বার্তা", "Test message")}</Button>
+          </div>
+        </aside>
+        <section className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative min-w-[200px] flex-1">
+              <FiSearch aria-hidden className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("বার্তায় খুঁজুন", "Search messages")}
+                className="w-full rounded-full border border-gray-200 bg-gray-50 py-2 pe-4 ps-9 text-sm focus:border-primary focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800" />
+            </label>
+            <div className="flex gap-2 lg:hidden">
+              {unreadCount > 0 && <Button variant="outline" onClick={markAllRead} disabled={busy === "all"}><FaCheckDouble aria-hidden /> {L("সব পড়া", "All read")}</Button>}
+            </div>
+          </div>
+          <div className="flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-slate-700" role="tablist">
+            {["all", ...INBOX_CATEGORIES].map((c) => (
+              <button key={c} type="button" role="tab" aria-selected={cat === c} onClick={() => setCat(c)}
+                className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm ${cat === c ? "border-primary font-semibold text-primary" : "border-transparent text-gray-600 hover:text-gray-900 dark:text-slate-300"}`}>
+                {CAT_LABEL[c]}
+              </button>
+            ))}
+          </div>
       <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-slate-700" aria-live="polite">
         {list.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 sm:px-4">
@@ -304,7 +351,7 @@ const Inbox = () => {
           </div>
         )}
         {loading ? <div className="py-10 text-center"><Spinner /></div> : list.length === 0 ? (
-          <p className="p-8 text-center text-sm text-gray-600 dark:text-slate-300">{emptyText}</p>
+          <p className="p-8 text-center text-sm text-gray-600 dark:text-slate-300">{q ? L("এই লেখায় কোনো বার্তা পাওয়া যায়নি।", "No messages match.") : emptyText}</p>
         ) : (
           <ul className="divide-y divide-gray-200 dark:divide-slate-700">
             {list.map((n) => {
@@ -314,11 +361,11 @@ const Inbox = () => {
                   <span className="flex flex-col items-center gap-2 pt-1">
                     <input type="checkbox" className="checkbox checkbox-sm" checked={picked.includes(n.id)} onChange={() => toggle(n.id)} aria-label={L("বাছাই", "Select")} />
                     <button type="button" onClick={() => act([n.id], n.starred_at ? "unstar" : "star")} aria-label={n.starred_at ? L("তারকা সরান", "Unstar") : L("তারকা দিন", "Star")}>
-                      {n.starred_at ? <FaStar className="text-amber-500" /> : <FaRegStar className="text-gray-400" />}
+                      {n.starred_at ? <FaStar className="text-primary" /> : <FaRegStar className="text-gray-400" />}
                     </button>
                   </span>
                   <Link to={`/namaz/inbox/${n.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-1 transition hover:bg-gray-50 dark:hover:bg-slate-800">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">{icon(n)}</span>
+                    <KindIcon n={n} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-2">
                         <span className={`min-w-0 flex-1 truncate ${unread ? "font-bold text-gray-900 dark:text-white" : "text-gray-800 dark:text-slate-200"}`}>{n.title}</span>
@@ -339,6 +386,8 @@ const Inbox = () => {
         )}
       </div>
       {folder === "trash" && counts.trash > 0 && <p className="text-xs text-gray-500">{L("ট্র্যাশের বার্তা আর কোনো তালিকায় দেখাবে না; চাইলে ফিরিয়ে আনতে পারবেন।", "Messages in trash stay hidden everywhere else; you can restore them.")}</p>}
+        </section>
+      </div>
     </div>
   );
 };

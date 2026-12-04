@@ -8,8 +8,29 @@ import { enabledChannels, planAnnouncementJobs, planUserJobs } from "./notifyCor
 import { jamaatPolicy, pickMosque } from "./jamaatCore.js";
 import { LEGACY_REMINDER_KINDS, activeRulesFor, planRuleJobsForUser } from "./ruleCore.js";
 import { planAttendanceJobsForUser } from "./attendanceCore.js";
+import { BRAIN_PRAYERS, learnProfile, normalizeBrain, planBrainJobsForUser } from "./brainCore.js";
 
 const PAGE = 500;
+
+/**
+ * Email-verified flags for a page of users, looked up in parallel (bounded),
+ * instead of one auth call after another.
+ */
+export async function emailVerifiedMap(db: SupabaseClient, ids: string[], concurrency = 20) {
+  const out = new Map<string, boolean>();
+  let i = 0;
+  const worker = async () => {
+    while (i < ids.length) {
+      const id = ids[i++];
+      try {
+        const { data } = await db.auth.admin.getUserById(id);
+        out.set(id, Boolean(data?.user?.email_confirmed_at));
+      } catch { out.set(id, false); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
+  return out;
+}
 
 /** Every user with preferences, with email-verified and push-device flags. */
 export async function loadAudience(db: SupabaseClient) {
@@ -24,11 +45,11 @@ export async function loadAudience(db: SupabaseClient) {
       db.from("profiles").select("id,is_active").in("id", ids),
       db.from("push_subscriptions").select("user_id").in("user_id", ids).eq("is_active", true),
     ]);
+    const verified = await emailVerifiedMap(db, ids);
     for (const p of prefs) {
       const profile = profiles?.find((x: any) => x.id === p.user_id);
       if (!profile || profile.is_active === false) continue;
-      const { data: au } = await db.auth.admin.getUserById(p.user_id);
-      out.push({ id: p.user_id, emailVerified: Boolean(au?.user?.email_confirmed_at), hasPush: Boolean(subs?.some((s: any) => s.user_id === p.user_id)), prefs: p });
+      out.push({ id: p.user_id, emailVerified: Boolean(verified.get(p.user_id)), hasPush: Boolean(subs?.some((s: any) => s.user_id === p.user_id)), prefs: p });
     }
     if (prefs.length < PAGE) break;
   }
@@ -75,8 +96,24 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
     db.from("notification_sections").select("*"),
     db.from("attendance_schedules").select("*").eq("is_active", true),
   ]);
+  // The central brain owns the prayer message stream (push / inbox) when it is on;
+  // the admin's Gmail rules, attendance schedules, Sehri/Iftar and announcements stay.
+  const brain = normalizeBrain(settings.brain);
+  const streamRule = (r: any) => BRAIN_PRAYERS.includes(r.prayer) && (r.channels || []).some((c: string) => c !== "email");
   // Only messages whose section tab is on count.
-  const rules = activeRulesFor(ruleRows || [], sections || []);
+  const rules = activeRulesFor(ruleRows || [], sections || []).filter((r: any) => !(brain.enabled && streamRule(r)));
+  const { data: library } = brain.enabled ? await db.from("brain_messages").select("id,stage,prayer,is_active").eq("is_active", true) : { data: [] };
+  const attendancePrayers = [...new Set((attSchedules || []).map((s: any) => s.prayer === "jumuah" ? "dhuhr" : s.prayer))];
+  if (brain.enabled) {
+    // One stream, no duplicates: the older reminders and the push/inbox rule messages stop.
+    await db.from("notification_jobs").update({ status: "cancelled", last_error: "মূল মস্তিষ্ক চালু: বার্তা এখন মস্তিষ্ক পাঠায়" })
+      .in("status", ["pending", "retry"]).in("kind", ["prayer_reminder", "jamaat_reminder", "nasihat", "jumuah"]);
+    await db.from("notification_jobs").update({ status: "cancelled", last_error: "মূল মস্তিষ্ক চালু: বার্তা এখন মস্তিষ্ক পাঠায়" })
+      .in("status", ["pending", "retry"]).eq("kind", "rule_reminder").in("channel", ["push", "in_app"]).in("payload->>prayer_key", BRAIN_PRAYERS);
+  } else {
+    await db.from("notification_jobs").update({ status: "cancelled", last_error: "অ্যাডমিন মূল মস্তিষ্ক বন্ধ করেছেন" })
+      .in("status", ["pending", "retry"]).like("kind", "brain_%");
+  }
   const prayerRules = rules.filter((r: any) => r.prayer !== "iftar");
   const iftarRules = rules.filter((r: any) => r.prayer === "iftar");
   const day = (n: number) => new Date(now.getTime() + n * 86400000).toISOString().slice(0, 10);
@@ -93,7 +130,7 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
       .in("status", ["pending", "retry"]).in("kind", replaced);
   }
 
-  let planned = 0, inserted = 0, users = 0;
+  let planned = 0, inserted = 0, users = 0, moved = 0;
   for (let from = 0; ; from += PAGE) {
     const { data: prefs, error } = await db.from("notification_preferences").select("*")
       .eq("admin_paused", false).or("in_app_enabled.eq.true,email_enabled.eq.true,push_enabled.eq.true")
@@ -101,19 +138,23 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
     if (error) throw error;
     if (!prefs?.length) break;
     const ids = prefs.map((p: any) => p.user_id);
-    const [{ data: profiles }, { data: locs }, { data: calc }, { data: subs }, { data: jamaatRows }] = await Promise.all([
+    const since = day(-31);
+    const [{ data: profiles }, { data: locs }, { data: calc }, { data: subs }, { data: jamaatRows }, { data: personal }, { data: states }, { data: tracking }, verified] = await Promise.all([
       db.from("profiles").select("id,is_active,email").in("id", ids),
       db.from("user_locations").select("*").in("user_id", ids).eq("is_default", true),
       db.from("prayer_settings").select("*").in("user_id", ids),
       db.from("push_subscriptions").select("user_id").in("user_id", ids).eq("is_active", true),
       db.from("jamaat_preferences").select("*").in("user_id", ids),
+      brain.enabled ? db.from("user_jamaat_schedules").select("*").in("user_id", ids).eq("is_active", true) : Promise.resolve({ data: [] }),
+      brain.enabled ? db.from("user_brain_state").select("*").in("user_id", ids) : Promise.resolve({ data: [] }),
+      brain.enabled ? db.from("prayer_tracking").select("user_id,prayer_date,prayer,status").in("user_id", ids).gte("prayer_date", since) : Promise.resolve({ data: [] }),
+      emailVerifiedMap(db, ids),
     ]);
     const rows: any[] = [];
     for (const p of prefs) {
       const profile = profiles?.find((x: any) => x.id === p.user_id);
       if (!profile || profile.is_active === false) continue;
-      const { data: au } = await db.auth.admin.getUserById(p.user_id);
-      const user = { id: p.user_id, emailVerified: Boolean(au?.user?.email_confirmed_at), hasPush: Boolean(subs?.some((s: any) => s.user_id === p.user_id)) };
+      const user = { id: p.user_id, emailVerified: Boolean(verified.get(p.user_id)), hasPush: Boolean(subs?.some((s: any) => s.user_id === p.user_id)) };
       const loc = locs?.find((l: any) => l.user_id === p.user_id) || defaultLoc;
       const cs = { ...defaultCalc, ...(calc?.find((c: any) => c.user_id === p.user_id) || {}) };
       const channels = enabledChannels(p, global, user);
@@ -137,13 +178,27 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
         rows.push(...planUserJobs(adhan, {
           user, prefs: p, jamaat, policy, mosque, calendar: calendar || [], location: loc, settings: cs, overrides: overrides || [],
           global, ramadan, now, lookaheadHours: lookahead, channels,
-        }).filter((r: any) => !(iftarMode && r.kind === "iftar")));
+        }).filter((r: any) => !(iftarMode && r.kind === "iftar") && !(brain.enabled && LEGACY_REMINDER_KINDS.includes(r.kind))));
         if (iftarMode) {
           rows.push(...planRuleJobsForUser(adhan, {
             user, prefs: p, rules: iftarRules, sections: sections || [], ramadan, channels, location: loc, settings: cs,
             overrides: overrides || [], now, lookaheadHours: lookahead,
           }));
         }
+      }
+      // The central brain: step-by-step stream, attendance question, last call, missed alert, reports.
+      if (brain.enabled) {
+        const tz = cs.timezone_override || loc?.timezone || "Asia/Dhaka";
+        const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
+        const mine = (tracking || []).filter((t: any) => t.user_id === p.user_id);
+        rows.push(...planBrainJobsForUser(adhan, {
+          user, prefs: p, brain, channels, location: loc, settings: cs, overrides: overrides || [],
+          mosque: jpRow && jpRow.enabled === false ? null : pickMosque(jpRow, mosques || []), calendar: calendar || [],
+          schedules: (personal || []).filter((x: any) => x.user_id === p.user_id), ownName: jpRow?.own_mosque_name || "",
+          state: (states || []).find((x: any) => x.user_id === p.user_id) || {},
+          profile: learnProfile(mine, { today, threshold: brain.weak_threshold } as any),
+          library: library || [], attendancePrayers, now, lookaheadHours: lookahead,
+        }));
       }
       // হাজিরা messages run alongside whichever reminders are on.
       if (attSchedules?.length) {
@@ -156,11 +211,40 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
     }
     planned += rows.length;
     inserted += await enqueue(db, rows);
+    // A changed jamaat time, mode or step count moves the brain's messages: the
+    // waiting ones that are no longer in today's plan stop, so nobody gets both.
+    if (brain.enabled) moved += await dropReplacedBrainJobs(db, ids, rows, now, lookahead);
     if (prefs.length < PAGE) break;
   }
 
   inserted += await planDueAnnouncements(db, now);
   const attendance = attSchedules?.length || 0;
-  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, lookahead, rules: rules.length, attendance });
-  return { ok: true, users, planned, inserted, rulesMode, iftarMode, attendance };
+  await healthLog(db, "scheduler", "ok", `users ${users}, planned ${planned}, new ${inserted}${moved ? `, moved ${moved}` : ""}${brain.enabled ? ", brain on" : ""}${rules.length ? `, rules ${rules.length}` : ""}${attendance ? `, attendance ${attendance}` : ""}`, { users, planned, inserted, moved, lookahead, rules: rules.length, attendance, brain: brain.enabled });
+  return { ok: true, users, planned, inserted, rulesMode, iftarMode, attendance, brain: brain.enabled };
+}
+
+/**
+ * Cancel waiting brain messages of these users that today's plan no longer has
+ * (the user changed their jamaat time or mode, or the admin changed the steps).
+ * Only messages more than 20 seconds away are touched, so nothing being sent
+ * right now is pulled back.
+ */
+async function dropReplacedBrainJobs(db: any, ids: string[], rows: any[], now: Date, lookaheadHours: number) {
+  const keep = new Set(rows.filter((r) => String(r.kind).startsWith("brain_")).map((r) => r.idempotency_key));
+  const from = new Date(now.getTime() + 20000).toISOString();
+  const to = new Date(now.getTime() + lookaheadHours * 3600000).toISOString();
+  const drop: string[] = [];
+  for (let off = 0; ; off += 1000) {
+    const { data, error } = await db.from("notification_jobs").select("id,idempotency_key,payload")
+      .in("user_id", ids).in("status", ["pending", "retry"]).like("kind", "brain_%")
+      .gt("scheduled_at", from).lte("scheduled_at", to).order("id").range(off, off + 999);
+    if (error || !data?.length) break;
+    for (const j of data) if (!j.payload?.test && !keep.has(j.idempotency_key)) drop.push(j.id);
+    if (data.length < 1000) break;
+  }
+  for (let i = 0; i < drop.length; i += 300) {
+    await db.from("notification_jobs").update({ status: "cancelled", last_error: "নতুন সময়সূচিতে বদলে গেছে" })
+      .in("id", drop.slice(i, i + 300)).in("status", ["pending", "retry"]);
+  }
+  return drop.length;
 }

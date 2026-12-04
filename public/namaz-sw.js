@@ -62,7 +62,7 @@ self.addEventListener("notificationclick", (event) => {
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) throw new Error(String(res.status));
-        const head = { prayed: "আলহামদুলিল্লাহ 🤲", done: "আলহামদুলিল্লাহ 🌙", att_prayed: "আলহামদুলিল্লাহ 🤲 হাজিরা সংরক্ষিত", att_not_prayed: "হাজিরা সংরক্ষিত — সময় থাকতে পড়ে নিন", att_qada: "কাজা আদায়ের হাজিরা সংরক্ষিত" }[event.action] || "ঠিক আছে ⏰";
+        const head = { prayed: "আলহামদুলিল্লাহ", done: "আলহামদুলিল্লাহ", att_prayed: "আলহামদুলিল্লাহ হাজিরা সংরক্ষিত", att_not_prayed: "হাজিরা সংরক্ষিত — সময় থাকতে পড়ে নিন", att_qada: "কাজা আদায়ের হাজিরা সংরক্ষিত" }[event.action] || "ঠিক আছে";
         await self.registration.showNotification(head, {
           body: out.message || "", icon: "/namaz-icon-192.png", badge: "/namaz-icon-192.png", tag: n.tag || undefined,
         });
@@ -83,8 +83,8 @@ self.addEventListener("notificationclick", (event) => {
         if (!res.ok) throw new Error(String(res.status));
         const bn = !/^en/i.test(self.navigator.language || "");
         const msg = {
-          going: [bn ? "জাযাকাল্লাহু খাইরান 🤲" : "JazakAllahu khairan 🤲", bn ? "ট্র্যাকারে জামাতে নামাজ হিসেবে লেখা হয়েছে।" : "Marked as prayed in jamaat in your tracker."],
-          preparing: [bn ? "মাশাআল্লাহ, জামাতে দেখা হবে 🕌" : "MashaAllah, see you at the jamaat 🕌", bn ? "আর বারবার মনে করাব না; জামাত শুরুর সময় একবার জানাব।" : "No more repeats; we'll call once when the jamaat starts."],
+          going: [bn ? "জাযাকাল্লাহু খাইরান" : "JazakAllahu khairan", bn ? "ট্র্যাকারে জামাতে নামাজ হিসেবে লেখা হয়েছে।" : "Marked as prayed in jamaat in your tracker."],
+          preparing: [bn ? "মাশাআল্লাহ, জামাতে দেখা হবে" : "MashaAllah, see you at the jamaat", bn ? "আর বারবার মনে করাব না; জামাত শুরুর সময় একবার জানাব।" : "No more repeats; we'll call once when the jamaat starts."],
           later: [bn ? "ঠিক আছে, পরে পড়ে নিতে ভুলবেন না" : "OK, don't forget to pray", bn ? "পড়ার পর ট্র্যাকারে চিহ্ন দিন।" : "Mark it in your tracker after you pray."],
         }[event.action] || [bn ? "ধন্যবাদ" : "Thank you", ""];
         await self.registration.showNotification(msg[0], {

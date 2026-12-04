@@ -6,15 +6,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { FiBell, FiMail, FiSend } from "react-icons/fi";
+import { FiBell, FiCpu, FiMail, FiSend } from "react-icons/fi";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Spinner, Toggle, inputCls } from "../components/ui";
 import { computeDay } from "../lib/prayer";
-import { jamaatTimesForDay, mosqueForDate } from "../lib/jamaat";
+import { adhanTimesForDay, jamaatTimesForDay, mosqueForDate } from "../lib/jamaat";
 import { SIMPLE_COUNTS, untilJamaatOffsets } from "../lib/rules";
 import { fromFriendly, toFriendly } from "../lib/placeholders";
 import { SECTION_BN, bnNum } from "./labels";
 import { TZ, callAdmin, clock } from "./NotifyAdmin";
+import { STAGE_BN, previewSteps, useBrainSettings } from "./brainHelpers";
+import { MAX_STEPS } from "../lib/brain";
 import { ADHAN_OPTIONS, EMAIL_BEFORE_OPTIONS, EMAIL_MISSED_OPTIONS, SIMPLE_PRAYERS, planSimpleSave, readSimple } from "./simplePrayer";
 
 const ADHAN_LABEL = { first: "প্রথম নোটিফিকেশনে (ওয়াক্ত শুরুতে)", all: "প্রতিটি নোটিফিকেশনে", none: "বাজবে না (শুধু নোটিফিকেশনের শব্দ)" };
@@ -42,7 +44,8 @@ export function useTodayPlan() {
       const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
       const dayMosque = mosque ? mosqueForDate(mosque, cal, date) : null;
       const jt = dayMosque ? jamaatTimesForDay({ times, date, timeZone: TZ, weekday, custom: {}, mosque: dayMosque }) : {};
-      return { loading: mosque === undefined, times, jamaat: jt, mosque, fromCalendar: cal.some((c) => c.mosque_id === mosque?.id) };
+      const adhan = adhanTimesForDay({ times, date, timeZone: TZ, weekday, mosque: dayMosque, jamaatTimes: jt });
+      return { loading: mosque === undefined, times, jamaat: jt, adhan, mosque, fromCalendar: cal.some((c) => c.mosque_id === mosque?.id) };
     } catch { return { loading: mosque === undefined, times: {}, jamaat: {}, mosque }; }
   }, [platform, mosque, cal]);
 }
@@ -78,7 +81,7 @@ export function SimpleOverview() {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-gray-500">সব কাজ পেছনের ইঞ্জিন নিজে করে: প্রতি ১০ মিনিটে আগামী কয়েক ঘণ্টার মেসেজ সাজায়, প্রতি মিনিটে সময়মতো পাঠায়। প্রত্যেক মেসেজ ব্যবহারকারীর নিজের আইডির ইনবক্সে জমা থাকে, ফোন বন্ধ থাকলেও।</p>
+      <p className="mt-3 text-xs text-gray-500">সব কাজ পেছনের ইঞ্জিন নিজে করে: প্রতি ১০ মিনিটে আগামী কয়েক ঘণ্টার মেসেজ সাজায়, প্রতি ১০ সেকেন্ডে কয়েক সেকেন্ড আগে তুলে নিয়ে ঠিক সময়ে পাঠায়। প্রত্যেক মেসেজ ব্যবহারকারীর নিজের আইডির ইনবক্সে জমা থাকে, ফোন বন্ধ থাকলেও।</p>
     </Card>
   );
 }
@@ -91,6 +94,7 @@ const SimplePrayerAdmin = () => {
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState("");
   const [showText, setShowText] = useState(false);
+  const { brain, save: saveBrain } = useBrainSettings();
   const valid = SIMPLE_PRAYERS.includes(prayer);
 
   const load = useCallback(async () => {
@@ -104,7 +108,7 @@ const SimplePrayerAdmin = () => {
   useEffect(() => { setRules(null); setF(null); load(); }, [load]);
 
   if (!valid) return <Navigate to="/namaz/admin/prayer/fajr" replace />;
-  if (!rules || !f) return <div className="py-16 text-center"><Spinner /></div>;
+  if (!rules || !f || !brain) return <div className="py-16 text-center"><Spinner /></div>;
 
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const name = SECTION_BN[prayer];
@@ -115,6 +119,14 @@ const SimplePrayerAdmin = () => {
   const others = rules.filter((r) => !r.simple_key && r.is_active !== false);
   const coded = { ...f, title: fromFriendly(f.title), body: fromFriendly(f.body) };
 
+  const brainSteps = brain.enabled ? previewSteps(brain, prayer, plan) : [];
+  const setBrainCount = async (n) => {
+    try {
+      await saveBrain({ ...brain, steps: { ...brain.steps, [prayer]: n } });
+      await callAdmin(supabase, { action: "replan" }).catch(() => null);
+      toast.success(`${name}-এ এখন ${bnNum(n)}টি বার্তা যাবে`);
+    } catch (e) { toast.error(e.message); }
+  };
   const save = async () => {
     setBusy("save");
     const { upserts, deactivate } = planSimpleSave(prayer, coded, rules);
@@ -160,6 +172,24 @@ const SimplePrayerAdmin = () => {
         <Link to="/namaz/admin/calendar" className="text-sm text-primary underline">সময় বদলাতে: ক্যালেন্ডার</Link>
       </div>
 
+      {brain.enabled ? (
+        <Card>
+          <SectionTitle right={<Link to="/namaz/admin/brain" className="text-sm text-primary underline">মূল মস্তিষ্কের সব সেটিং</Link>}>
+            <span className="inline-flex items-center gap-2"><FiCpu aria-hidden /> ফোন ও ইনবক্সের বার্তা (মূল মস্তিষ্ক)</span>
+          </SectionTitle>
+          <Field label="ওয়াক্ত শুরু থেকে জামাত পর্যন্ত মোট বার্তা">
+            <select className={`${inputCls} max-w-xs`} value={brain.steps[prayer]} onChange={(e) => setBrainCount(Number(e.target.value))}>
+              {Array.from({ length: MAX_STEPS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{bnNum(n)}টি বার্তা</option>)}
+            </select>
+          </Field>
+          <div className="mt-3 flex flex-wrap gap-1 text-xs">
+            {brainSteps.map((st) => (
+              <span key={st.step} className={`rounded px-1.5 py-0.5 ${st.adhan ? "bg-primary text-white" : "bg-gray-100 dark:bg-slate-700"}`}>{clock(st.at)} {STAGE_BN[st.stage]}</span>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-gray-500">প্রতিটি ধাপে আলাদা লেখা যায়, আজানের ধাপে আজান বাজে। প্রত্যেক ব্যবহারকারীর নিজের মসজিদ ও নিজের জামাতের সময় ধরে আলাদা হিসাব হয়। কেউ &quot;নামাজ পড়েছি&quot; চাপলে বাকিগুলো আর যায় না।</p>
+        </Card>
+      ) : (
       <Card>
         <SectionTitle><span className="inline-flex items-center gap-2"><FiBell aria-hidden /> ফোনের নোটিফিকেশন</span></SectionTitle>
         <Toggle label="চালু" description="ওয়াক্ত শুরু থেকে জামাত পর্যন্ত। প্রতিটি মেসেজ ব্যবহারকারীর নিজের আইডির ইনবক্সে জমা থাকবে; ফোনে নোটিফিকেশন চালু থাকলে ফোনও বাজবে।" checked={f.push_on} onChange={(v) => set({ push_on: v })} />
@@ -190,6 +220,7 @@ const SimplePrayerAdmin = () => {
           </div>
         )}
       </Card>
+      )}
 
       <Card>
         <SectionTitle><span className="inline-flex items-center gap-2"><FiMail aria-hidden /> জিমেইল (শুধু গুরুত্বপূর্ণ সময়ে)</span></SectionTitle>
@@ -214,7 +245,7 @@ const SimplePrayerAdmin = () => {
 
       <div className="flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy === "save"}>{busy === "save" ? <Spinner /> : "সংরক্ষণ করুন"}</Button>
-        <Button variant="outline" onClick={() => test("push")} disabled={!!busy}><FiSend aria-hidden /> আমাকে নোটিফিকেশন টেস্ট</Button>
+        {!brain.enabled && <Button variant="outline" onClick={() => test("push")} disabled={!!busy}><FiSend aria-hidden /> আমাকে নোটিফিকেশন টেস্ট</Button>}
         <Button variant="outline" onClick={() => test("email_before")} disabled={!!busy}><FiMail aria-hidden /> আমাকে জিমেইল টেস্ট</Button>
       </div>
     </div>

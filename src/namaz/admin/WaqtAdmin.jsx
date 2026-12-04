@@ -32,7 +32,7 @@ const defaultButtons = (section) => (section === "iftar"
 const blankRule = (section, channel) => ({
   prayer: section, rule_type: section === "jumuah" ? "jamaat" : "waqt", channels: [channel], offset_minutes: section === "iftar" ? -10 : 0,
   repeat_count: 1, repeat_interval_minutes: 5,
-  title: section === "iftar" ? "🍽️ «ওয়াক্তের নাম»-এর সময় হয়ে আসছে" : "🕌 «ওয়াক্তের নাম»-এর সময়",
+  title: section === "iftar" ? "«ওয়াক্তের নাম»-এর সময় হয়ে আসছে" : "«ওয়াক্তের নাম»-এর সময়",
   body: section === "iftar" ? "ইফতার «সময়»-এ («কত মিনিট» মিনিট «আগে/পরে»)।" : "«ওয়াক্তের নাম»-এর সময় হয়েছে («সময়»)।",
   nasihat: "", email_subject: "", buttons: defaultButtons(section), adhan_audio_url: "", adhan_play: "none", is_active: true,
 });
@@ -110,7 +110,7 @@ function Preview({ rule, channel, section, followup, sampleTime }) {
       </div>
     );
   }
-  const btns = [...(r.adhan_play !== "none" && !followup ? [{ label: "🔊 আজান শুনুন" }] : []), ...msg.buttons].slice(0, 2);
+  const btns = [...(r.adhan_play !== "none" && !followup ? [{ label: "আজান শুনুন" }] : []), ...msg.buttons].slice(0, 2);
   return (
     <div className="max-w-md rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div className="flex gap-2"><img src="/namaz-icon-192.png" alt="" className="h-8 w-8 rounded" /><div className="min-w-0"><p className="text-sm font-semibold">{msg.title}</p><p className="whitespace-pre-line text-xs text-gray-600 dark:text-slate-300">{msg.body}</p></div></div>
@@ -159,7 +159,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
     <Card className="border-2 border-primary/40">
       <SectionTitle>{f.id ? "মেসেজ এডিট" : "নতুন মেসেজ"} · {SECTION_BN[f.prayer]} · {TAB_BN[channel]}</SectionTitle>
 
-      <p className="mb-2 text-sm font-semibold">⏱ কখন যাবে</p>
+      <p className="mb-2 text-sm font-semibold">কখন যাবে</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {f.prayer !== "iftar" && (
           <Field label="কোন সময় থেকে হিসাব">
@@ -220,7 +220,7 @@ function MessageEditor({ initial, channel, onCancel, onSaved, defaultAdhan, toda
             <Field label="আজানের অডিও (আপলোড, শুনুন, বাছাই করুন)"><AdhanAudioPicker value={f.adhan_audio_url || ""} onChange={(v) => set({ adhan_audio_url: v })} defaultUrl={defaultAdhan} /></Field>
             <Field label="আজান কখন বাজবে"><select className={inputCls} value={f.adhan_play} onChange={(e) => set({ adhan_play: e.target.value })}>{ADHAN_PLAY.map((k) => <option key={k} value={k}>{PLAY_BN[k]}</option>)}</select></Field>
           </div>
-          {f.adhan_play !== "none" && <p className="mt-1 text-xs text-blue-700 dark:text-blue-300">পোর্টাল খোলা থাকলে আজান নিজে থেকে বাজে। পোর্টাল বা ব্রাউজার বন্ধ থাকলে ওয়েব নোটিফিকেশন নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হবে, “🔊 আজান শুনুন” চাপলে আজান বাজবে। বন্ধ অবস্থায় আজান বাজাতে Android অ্যাপ লাগবে।</p>}
+          {f.adhan_play !== "none" && <p className="mt-1 text-xs text-blue-700 dark:text-blue-300">পোর্টাল খোলা থাকলে আজান নিজে থেকে বাজে। পোর্টাল বা ব্রাউজার বন্ধ থাকলে ওয়েব নোটিফিকেশন নিজের অডিও বাজাতে পারে না: ফোনের সাধারণ শব্দ হবে, “আজান শুনুন” চাপলে আজান বাজবে। বন্ধ অবস্থায় আজান বাজাতে Android অ্যাপ লাগবে।</p>}
         </>
       )}
 
@@ -413,7 +413,7 @@ export default function WaqtAdmin() {
       ) : (
         <Card>
           <SectionTitle right={<span className="flex flex-wrap gap-2">
-            {section !== "iftar" && <Button variant="outline" onClick={addPreset}>⚡ ১৫ / ৫ মিনিট আগে + জামাতের সময়</Button>}
+            {section !== "iftar" && <Button variant="outline" onClick={addPreset}>১৫ / ৫ মিনিট আগে + জামাতের সময়</Button>}
             <Button onClick={() => setEditing(blankRule(section, channel))}>+ নতুন মেসেজ</Button>
           </span>}>মেসেজ</SectionTitle>
           {!list.length && <p className="text-sm text-gray-500">এখনো কোনো মেসেজ নেই।</p>}

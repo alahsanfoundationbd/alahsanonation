@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { FiBell, FiVolume2 } from "react-icons/fi";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
@@ -40,7 +41,7 @@ const InboxLiveAlert = () => {
         toast.custom((tt) => (
           <button type="button" onClick={() => { toast.dismiss(tt.id); navigate(`/namaz/inbox/${row.id}`); }}
             className={`flex w-[min(92vw,24rem)] items-start gap-3 rounded-2xl border border-gray-200 bg-white p-3 text-start shadow-xl transition-opacity dark:border-slate-700 dark:bg-slate-800 ${tt.visible ? "opacity-100" : "opacity-0"}`}>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">{isAdhan ? "🕌" : "🔔"}</span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">{isAdhan ? <FiVolume2 aria-hidden /> : <FiBell aria-hidden />}</span>
             <span className="min-w-0">
               <span className="block truncate font-semibold text-gray-900 dark:text-white">{row.title}</span>
               <span className="line-clamp-2 block text-sm text-gray-600 dark:text-slate-300">{row.body}</span>

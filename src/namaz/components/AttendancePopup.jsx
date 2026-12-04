@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FiCheckCircle } from "react-icons/fi";
 import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
@@ -58,7 +59,7 @@ const AttendancePopup = () => {
     <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="att-title">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white text-gray-800 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
         <div className="bg-gradient-to-br from-[#1E5FAF] to-[#0F3D7A] p-6 text-center text-white">
-          <p className="text-5xl" aria-hidden>🕌</p>
+          <FiCheckCircle className="mx-auto text-5xl text-primary" aria-hidden />
           <h2 id="att-title" className="mt-2 text-2xl font-bold">{L("নামাজের হাজিরা", "Prayer attendance")}</h2>
           <p className="mt-1 text-sm opacity-90">{prayerLabel(prayer === "jumuah" ? "dhuhr" : prayer, lang)}{prayer === "jumuah" ? L(" (জুমা)", " (Jumu'ah)") : ""} · {date}</p>
         </div>

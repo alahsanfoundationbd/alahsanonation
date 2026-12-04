@@ -67,3 +67,23 @@ describe("bell inbox: chat list", () => {
     expect(hasPrayedAction({ actions: [] })).toBe(false);
   });
 });
+
+describe("inbox categories and search", () => {
+  it("files each kind under one tab", async () => {
+    const { inboxCategory } = await import("../lib/inbox");
+    expect(inboxCategory("brain_step")).toBe("prayer");
+    expect(inboxCategory("brain_missed")).toBe("prayer");
+    expect(inboxCategory("brain_ask")).toBe("attendance");
+    expect(inboxCategory("attendance_reply")).toBe("attendance");
+    expect(inboxCategory("brain_report")).toBe("report");
+    expect(inboxCategory("guardian")).toBe("report");
+    expect(inboxCategory("announcement")).toBe("admin");
+  });
+  it("searches title and body, ignoring case", async () => {
+    const { searchItems } = await import("../lib/inbox");
+    const items = [{ title: "যোহরের ওয়াক্ত", body: "প্রস্তুতি নিন" }, { title: "Weekly report", body: "You prayed 30" }];
+    expect(searchItems(items, "প্রস্তুতি")).toHaveLength(1);
+    expect(searchItems(items, "WEEKLY")).toHaveLength(1);
+    expect(searchItems(items, "  ")).toHaveLength(2);
+  });
+});

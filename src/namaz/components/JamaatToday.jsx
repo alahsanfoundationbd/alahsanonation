@@ -9,8 +9,8 @@ import { MAX_WAQT_WINDOW_MINUTES, jamaatTimesForDay } from "../lib/jamaat";
 import { sendJamaatAnswer } from "../hooks/useJamaat";
 
 const RESPONSE_LABEL = {
-  going: ["✅ যাচ্ছি", "✅ Going"], later: ["⏰ পরে পড়ব", "⏰ Later"], prayed: ["🤲 পড়েছি", "🤲 Prayed"],
-  preparing: ["🧎 প্রস্তুত হচ্ছি", "🧎 Getting ready"],
+  going: ["যাচ্ছি", "Going"], later: ["পরে পড়ব", "Later"], prayed: ["পড়েছি", "Prayed"],
+  preparing: ["প্রস্তুত হচ্ছি", "Getting ready"],
 };
 
 /** Today's jamaat times with one-tap answers (shown when jamaat reminders are on). */
@@ -46,7 +46,7 @@ const JamaatToday = ({ times, today, now, jamaat }) => {
   return (
     <Card>
       <SectionTitle right={<Link to="/namaz/notifications" className="text-sm text-primary hover:underline">{L("জামাত সেটিংস", "Jamaat settings")}</Link>}>
-        🕌 {L("আজকের জামাত", "Today's jamaat")}{mosque ? ` · ${mosque.name}` : ""}
+        {L("আজকের জামাত", "Today's jamaat")}{mosque ? ` · ${mosque.name}` : ""}
       </SectionTitle>
       <ul className="divide-y divide-gray-100 dark:divide-slate-700">
         {Object.entries(jt).map(([p, at]) => {

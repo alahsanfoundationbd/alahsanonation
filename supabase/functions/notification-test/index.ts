@@ -27,6 +27,6 @@ Deno.serve(async (req) => {
   }));
   const inserted = await enqueue(db, rows);
   if (!inserted) return json({ error: "Please wait a minute before sending another test." }, 429);
-  const result = await deliverDueJobs(db, { batch: 50 });
+  const result = await deliverDueJobs(db, { batch: 50, ahead: 0 });
   return json({ ok: true, channels, result });
 });

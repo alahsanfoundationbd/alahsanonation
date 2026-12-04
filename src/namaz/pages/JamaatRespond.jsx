@@ -32,7 +32,7 @@ const JamaatRespond = () => {
 
   return (
     <Card className="mx-auto max-w-lg text-center">
-      <h2 className="text-xl font-bold">🕌 {L(`${prayer}-এর জামাত`, `${prayer} jamaat`)}</h2>
+      <h2 className="text-xl font-bold">{L(`${prayer}-এর জামাত`, `${prayer} jamaat`)}</h2>
       <p className="mt-1 text-sm text-gray-500">{token.d}</p>
       {state.status === "busy" && <div className="py-6"><Spinner /></div>}
       {state.status === "error" && <div className="mt-4"><Notice tone="red">{L("লিংকের মেয়াদ শেষ বা সমস্যা হয়েছে। ট্র্যাকার থেকে নিজে চিহ্ন দিন।", "The link expired or something went wrong. Please mark it in your tracker.")}</Notice></div>}
@@ -47,9 +47,9 @@ const JamaatRespond = () => {
         </div>
       ) : state.status !== "busy" && (
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button onClick={() => send("going")}>✅ {L("নামাজে যাচ্ছি", "Going to pray")}</Button>
-          <Button onClick={() => send("prayed")}>🤲 {L("পড়েছি", "I prayed")}</Button>
-          <Button variant="outline" onClick={() => send("later")}>⏰ {L("পরে পড়ব", "I'll pray later")}</Button>
+          <Button onClick={() => send("going")}>{L("নামাজে যাচ্ছি", "Going to pray")}</Button>
+          <Button onClick={() => send("prayed")}>{L("পড়েছি", "I prayed")}</Button>
+          <Button variant="outline" onClick={() => send("later")}>{L("পরে পড়ব", "I'll pray later")}</Button>
         </div>
       )}
     </Card>

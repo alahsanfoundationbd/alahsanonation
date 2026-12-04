@@ -36,8 +36,8 @@ export default function EngineStatus() {
     <div className="space-y-4">
       <Notice tone={healthy ? "green" : "red"}>
         {healthy
-          ? <>✅ <b>ইঞ্জিন চালু আছে।</b> মেসেজ পাঠানোর টাইমার শেষ চলেছে {ago(disp?.last_start)}, সময়সূচি তৈরি হয়েছে {ago(s.last_scheduler?.at)}। কোনো মেসেজ দেরিতে আটকে নেই।</>
-          : <>⚠️ <b>ইঞ্জিনে সমস্যা থাকতে পারে।</b> {!dispatcherOk && "মেসেজ পাঠানোর টাইমার ৫ মিনিটের বেশি চলেনি। "}{!schedOk && "সময়সূচি ২৫ মিনিটের বেশি তৈরি হয়নি। "}{Number(s.overdue) > 0 && `${bn(s.overdue)}টি মেসেজ সময় পেরিয়ে আটকে আছে।`}</>}
+          ? <><b>ইঞ্জিন চালু আছে।</b> মেসেজ পাঠানোর টাইমার শেষ চলেছে {ago(disp?.last_start)}, সময়সূচি তৈরি হয়েছে {ago(s.last_scheduler?.at)}। কোনো মেসেজ দেরিতে আটকে নেই।</>
+          : <><b>ইঞ্জিনে সমস্যা থাকতে পারে।</b> {!dispatcherOk && "মেসেজ পাঠানোর টাইমার ৫ মিনিটের বেশি চলেনি। "}{!schedOk && "সময়সূচি ২৫ মিনিটের বেশি তৈরি হয়নি। "}{Number(s.overdue) > 0 && `${bn(s.overdue)}টি মেসেজ সময় পেরিয়ে আটকে আছে।`}</>}
       </Notice>
       <div className="flex justify-end"><Button variant="outline" onClick={load}>রিফ্রেশ (প্রতি ৩০ সেকেন্ডে নিজে থেকেই হয়)</Button></div>
 

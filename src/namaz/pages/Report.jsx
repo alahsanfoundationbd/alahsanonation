@@ -27,8 +27,8 @@ const PAGE = 1000;
 function level(pct, L) {
   if (pct >= 90) return { tone: "green", text: L("আলহামদুলিল্লাহ! নামাজে আপনি খুবই যত্নশীল। এভাবেই চালিয়ে যান।", "Alhamdulillah! You are very attentive to your prayers. Keep it up.") };
   if (pct >= 70) return { tone: "blue", text: L("ভালো চলছে। যে ওয়াক্তগুলো ছুটে যাচ্ছে, সেগুলোর দিকে একটু বেশি মনোযোগ দিন।", "Going well. Give a little more attention to the prayers you miss.") };
-  if (pct >= 40) return { tone: "gold", text: L("কিছুটা উদাসীনতা দেখা যাচ্ছে। জামাতের রিমাইন্ডার চালু রাখুন, ইনশাআল্লাহ সহজ হবে।", "Some carelessness is showing. Keep jamaat reminders on; it will get easier, insha'Allah.") };
-  return { tone: "red", text: L("নামাজে অনেক উদাসীনতা হচ্ছে। আজ থেকেই এক ওয়াক্ত করে শুরু করুন — আল্লাহ সহজ করুন।", "Many prayers are being missed. Start again today, one prayer at a time — may Allah make it easy.") };
+  if (pct >= 40) return { tone: "gold", text: L("আপনি পথে আছেন। প্রতিদিন আরেকটি ওয়াক্ত বাড়ানোর নিয়ত করুন, জামাতের রিমাইন্ডার চালু রাখুন; ইনশাআল্লাহ সহজ হবে।", "You are on the way. Aim for one more prayer each day and keep jamaat reminders on; it will get easier, insha'Allah.") };
+  return { tone: "blue", text: L("প্রতিটি নতুন ওয়াক্ত নতুন সুযোগ। আজ থেকে এক ওয়াক্ত করে শুরু করুন, আল্লাহ সহজ করুন।", "Every new prayer is a fresh chance. Start today, one prayer at a time. May Allah make it easy.") };
 }
 
 const Report = () => {

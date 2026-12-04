@@ -105,7 +105,7 @@ export function AdhanAudioPicker({ value, onChange, defaultUrl }) {
       </select>
       {value && !files.some((f) => f.url === value) && <input className={inputCls} placeholder="https://…/adhan.mp3" value={value} onChange={(e) => onChange(e.target.value)} />}
       <div className="flex flex-wrap items-center gap-2">
-        <label className={`btn btn-outline btn-sm ${busy ? "btn-disabled" : ""}`}>⬆️ {busy ? "আপলোড হচ্ছে…" : "অডিও আপলোড"}<input type="file" accept="audio/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} /></label>
+        <label className={`btn btn-outline btn-sm ${busy ? "btn-disabled" : ""}`}>{busy ? "আপলোড হচ্ছে…" : "অডিও আপলোড"}<input type="file" accept="audio/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} /></label>
         <Button variant="outline" className="!min-h-0 !py-1 text-sm" onClick={() => play(value)}><FiPlay aria-hidden /> শুনে দেখুন</Button>
       </div>
     </div>

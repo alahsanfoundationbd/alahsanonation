@@ -249,7 +249,9 @@ begin
     jsonb_build_object('paused', _paused));
 end $$;
 
-create or replace function public.admin_list_users(_search text default null, _limit int default 50, _offset int default 0)
+-- Re-runnable: a later migration adds a column to the result, so drop before re-creating.
+drop function if exists public.admin_list_users(text, int, int);
+create function public.admin_list_users(_search text default null, _limit int default 50, _offset int default 0)
 returns table (id uuid, email text, full_name text, is_active boolean, roles public.app_role[],
   email_enabled boolean, push_enabled boolean, in_app_enabled boolean, admin_paused boolean,
   push_devices bigint, created_at timestamptz, last_seen_at timestamptz)

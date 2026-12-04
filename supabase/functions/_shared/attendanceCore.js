@@ -238,7 +238,7 @@ export function attendancePushActions(tokens = {}, lang = "bn") {
   for (const r of ["prayed", "not_prayed"]) {
     const a = ATT_ACTIONS[r];
     if (!tokens[r]) continue;
-    actions.push({ action: a, title: `${r === "prayed" ? "✅" : "❌"} ${ATT_LABELS[lang][r]}` });
+    actions.push({ action: a, title: ATT_LABELS[lang][r] });
     respond[a] = tokens[r];
   }
   return { actions, respond };
