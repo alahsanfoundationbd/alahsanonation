@@ -7,6 +7,8 @@ import Navbar from "../components/Navbar";
 import InboxLiveAlert from "../namaz/components/InboxLiveAlert";
 import { useNamaz } from "../namaz/context/NamazContext";
 import { currentSubscription, pushSupported, registerServiceWorker, subscribePush } from "../namaz/lib/push";
+import NativeAppShell from "../native/NativeAppShell";
+import { isNativeApp } from "../native/platform";
 
 const MainLayout = () => {
   const { pathname } = useLocation();
@@ -15,7 +17,8 @@ const MainLayout = () => {
   // Installable PWA + keep this device's push subscription fresh on every page, so
   // messages ring and pop up even when the site is closed (browsers rotate subscriptions).
   useEffect(() => {
-    if (!pushSupported()) return;
+    // The Android app uses native notifications (no service worker / Web Push there).
+    if (isNativeApp() || !pushSupported()) return;
     registerServiceWorker().then(async () => {
       if (!user || !supabase || Notification.permission !== "granted") return;
       if (await currentSubscription()) await subscribePush(supabase, user.id);
@@ -51,6 +54,8 @@ const MainLayout = () => {
       <Footer />
       {/* New message on any page: pops up at the top with a sound (adhan for adhan time). */}
       <InboxLiveAlert />
+      {/* Android app only: back button, offline screen, permissions, native reminders. */}
+      <NativeAppShell />
     </div>
   );
 };

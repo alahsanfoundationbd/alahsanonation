@@ -10,6 +10,7 @@ import { adhanTimesForDay, jamaatTimesForDay, prayerStream } from "../lib/jamaat
 import { sendJamaatAnswer, useJamaat } from "../hooks/useJamaat";
 import { adhanEnabled, adhanPlaying, adhanSoundOn, adhanUrl, playAdhan, stopAdhan } from "../lib/adhan";
 import { currentSubscription } from "../lib/push";
+import { nativeRingsAdhan } from "../../native/notifications";
 import { localNumber } from "../i18n";
 
 const SEEN_KEY = "namaz-alert-seen-v2";
@@ -118,7 +119,7 @@ const PrayerAlert = () => {
   useEffect(() => {
     if (!alert || autoPlayed.current[alert.key]) return;
     autoPlayed.current[alert.key] = true;
-    if (alert.step === "adhan" && adhanEnabled(platform) && adhanSoundOn()) {
+    if (alert.step === "adhan" && adhanEnabled(platform) && adhanSoundOn() && !nativeRingsAdhan()) {
       playAdhan(audioUrl()).then(setPlaying);
     }
     if (!alert.forced && "Notification" in window && Notification.permission === "granted") {

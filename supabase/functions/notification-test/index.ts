@@ -13,7 +13,11 @@ Deno.serve(async (req) => {
 
   const db = adminClient();
   const { data: prefs } = await db.from("notification_preferences").select("*").eq("user_id", user.id).maybeSingle();
-  const { count: devices } = await db.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_active", true);
+  const [{ count: webDevices }, { count: phones }] = await Promise.all([
+    db.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_active", true),
+    db.from("native_devices").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_active", true).eq("can_notify", true),
+  ]);
+  const devices = (webDevices || 0) + (phones || 0);
   const channels = ["in_app"];
   if (prefs?.email_enabled && prefs.email_consent_at && user.email_confirmed_at) channels.push("email");
   if (prefs?.push_enabled && prefs.push_consent_at && (devices || 0) > 0) channels.push("push");

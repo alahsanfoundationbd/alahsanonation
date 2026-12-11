@@ -6,6 +6,7 @@ import { useNamaz } from "../context/NamazContext";
 import { adhanEnabled, adhanPlaying, adhanSoundOn, adhanUrl } from "../lib/adhan";
 import { currentSubscription } from "../lib/push";
 import { playChime, playShortAdhan } from "../lib/inbox";
+import { nativeRingsAdhan } from "../../native/notifications";
 
 /**
  * A new inbox message while the portal is open: it arrives instantly (Supabase
@@ -29,7 +30,8 @@ const InboxLiveAlert = () => {
       if (Date.now() - new Date(row.created_at).getTime() > 5 * 60000) return; // old rows (reconnect): no alarm
       const isAdhan = Boolean(row.meta?.adhan);
       // Sound: the adhan for adhan messages (unless it is already playing), a chime otherwise.
-      if (isAdhan && adhanEnabled(platform) && adhanSoundOn()) {
+      // In the Android app the phone's own notification already rings (adhan channel): no second sound.
+      if (nativeRingsAdhan()) { /* the notification rings */ } else if (isAdhan && adhanEnabled(platform) && adhanSoundOn()) {
         if (!adhanPlaying()) { const ok = await playShortAdhan(adhanUrl(platform)); if (!ok) playChime(); }
       } else {
         playChime();

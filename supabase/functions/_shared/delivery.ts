@@ -1,4 +1,5 @@
-// Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push.
+// Delivery: claims due jobs and sends them through in-app / email (Gmail) / Web Push / the Android app
+// (a local notification already scheduled on the phone, else Firebase Cloud Messaging).
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 import webpush from "npm:web-push@3.6.7";
 import { INBOX_VIA, PRAYED_STOPS_KINDS, inboxActions, inboxKey, inboxMeta, processJob } from "./notifyCore.js";
@@ -10,6 +11,8 @@ import { brandEmail, emailBrand } from "./emailBrand.js";
 import { healthLog, platformSettings } from "./server.ts";
 import { BRAIN_KINDS, modeSkipReason, normalizeBrain, periodSummary, renderBrainMessage, renderReportMessage, streaks } from "./brainCore.js";
 import { emailVerifiedMap } from "./scheduler.ts";
+import { coveredLocally, fcmMessage } from "./nativeCore.js";
+import { fcmConfigured, sendFcm } from "./fcm.ts";
 
 type Job = Record<string, any>;
 
@@ -32,8 +35,12 @@ async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
 /**
  * Claims jobs due now or within `ahead` seconds (one shard of the users),
  * waits until each job's exact second and sends them in parallel.
+ *
+ * Preview (`jobs` + `preview: true`): runs the same checks and rendering for the given
+ * jobs without sending or changing anything, and returns each push payload. The Android
+ * app uses it (device-sync) to schedule the very same messages as local notifications.
  */
-export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 12, shard = 0, shards = 1, concurrency = 40 }: { batch?: number; ahead?: number; shard?: number; shards?: number; concurrency?: number } = {}) {
+export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 12, shard = 0, shards = 1, concurrency = 40, jobs: given = null, preview = false }: { batch?: number; ahead?: number; shard?: number; shards?: number; concurrency?: number; jobs?: Job[] | null; preview?: boolean } = {}): Promise<any> {
   const settings = await platformSettings(db);
   const global = settings.notifications_global || {};
   const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
@@ -43,7 +50,9 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
   const { data: siteRow } = await db.from("site_settings").select("value").eq("key", "settings").maybeSingle();
   const brand = emailBrand({ site: (siteRow as any)?.value || {}, platform: settings.branding || {}, siteUrl });
 
-  const { data: claimed, error } = await db.rpc("claim_notification_jobs_window", { _batch: batch, _ahead_seconds: ahead, _shard: shard, _shards: shards });
+  const { data: claimed, error } = given
+    ? { data: given, error: null }
+    : await db.rpc("claim_notification_jobs_window", { _batch: batch, _ahead_seconds: ahead, _shard: shard, _shards: shards });
   if (error) throw error;
   const jobs: Job[] = claimed || [];
   if (!jobs.length) return { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
@@ -57,6 +66,15 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     db.from("profiles").select("id,email,is_active").in("id", userIds),
     db.from("push_subscriptions").select("*").in("user_id", userIds).eq("is_active", true),
   ]);
+  // Android app installs, and the reminders each phone already holds as local notifications.
+  const pushJobIds = jobs.filter((j) => j.channel === "push" && j.id).map((j) => j.id);
+  const [{ data: nativeRows }, { data: coverRows }] = await Promise.all([
+    db.from("native_devices").select("*").in("user_id", userIds).eq("is_active", true),
+    pushJobIds.length && !preview ? db.from("native_device_jobs").select("device_id,job_id").in("job_id", pushJobIds) : Promise.resolve({ data: [] as any[] }),
+  ]);
+  const covered = new Set((coverRows || []).map((r: any) => `${r.device_id}|${r.job_id}`));
+  const previewOut = new Map<string, any>();
+  const fcmReady = fcmConfigured();
   // Jamaat reminders, nasihat and rule reminders: the user's switch, and which prayers are already marked done.
   const jamaatJobs = jobs.filter((j) => j.kind === "jamaat_reminder" || PRAYED_STOPS_KINDS.includes(j.kind));
   const jamaatUsers = [...new Set(jamaatJobs.map((j) => j.user_id))];
@@ -325,9 +343,9 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       return { ...result, provider: "gmail" };
     },
     push: async (job: Job, msg: any, ctx: any) => {
-      if (!pushReady) return { ok: false, permanent: true, provider: "webpush", error: "VAPID keys not configured" };
       const devices = ctx.pushSubs || [];
-      if (!devices.length) return { ok: false, permanent: true, provider: "webpush", error: "no active push devices" };
+      const phones = ctx.nativeDevices || [];
+      if (!preview && !devices.length && !phones.length) return { ok: false, permanent: true, provider: "push", error: "no active push devices" };
       const en = job.payload?.language === "en";
       const isNow = Number(job.payload?.minutes) === 0;
       // Before the jamaat: "Preparing" / "Later". When it starts: "Going" / "Later".
@@ -382,9 +400,11 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
           // No mosque chosen: the adhan is called when the waqt begins.
           ? { title: msg.title, body: msg.body, url: `/namaz?adhan=${job.payload?.prayer}`, tag: job.idempotency_key, adhan: true, requireInteraction: true, vibrate: [800, 300, 800, 300, 800, 300, 1200] }
           : { title: msg.title, body: msg.body, url: msg.link, tag: job.idempotency_key });
+      if (preview) { previewOut.set(job.id, JSON.parse(payload)); return { ok: true, provider: "preview" }; }
       const logs: any[] = [];
       let anyOk = false, allGone = true;
-      for (const s of devices) {
+      if (devices.length && !pushReady) logs.push({ status: "failed", provider: "webpush", error: "VAPID keys not configured" });
+      for (const s of pushReady ? devices : []) {
         try {
           const r = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 1800, urgency: "high" });
           anyOk = true; allGone = false;
@@ -398,7 +418,31 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
           await db.from("push_subscriptions").update({ failure_count: (s.failure_count || 0) + 1, is_active: gone ? false : (s.failure_count || 0) + 1 < 10 }).eq("id", s.id);
         }
       }
-      return anyOk ? { ok: true, provider: "webpush", logs } : { ok: false, provider: "webpush", permanent: allGone, error: allGone ? "all devices unsubscribed" : "push failed", logs };
+      // Android phones: one that already scheduled this reminder rings by itself (also offline),
+      // so it gets no Firebase copy; the others get it through FCM. Never both, never twice.
+      if (phones.length) {
+        const data = JSON.parse(payload);
+        for (const d of phones) {
+          if (coveredLocally(job, d, covered)) {
+            anyOk = true; allGone = false;
+            logs.push({ status: "sent", provider: "android_local", provider_response: { device: d.device_label, scheduled_on_device: true } });
+            continue;
+          }
+          if (!d.fcm_token || !fcmReady || !d.can_notify) continue;
+          const r = await sendFcm(fcmMessage(d.fcm_token, job, data, siteUrl));
+          if (r.ok) {
+            anyOk = true; allGone = false;
+            logs.push({ status: "sent", provider: "fcm", provider_status: r.status, provider_response: { device: d.device_label, id: r.id } });
+            await db.from("native_devices").update({ last_success_at: new Date().toISOString(), failure_count: 0 }).eq("id", d.id);
+          } else {
+            if (!r.gone) allGone = false;
+            logs.push({ status: "failed", provider: "fcm", provider_status: r.status || null, error: r.error, provider_response: { device: d.device_label } });
+            // A dead token is dropped; the phone's local reminders keep working and it re-registers on next open.
+            await db.from("native_devices").update({ failure_count: (d.failure_count || 0) + 1, ...(r.gone ? { fcm_token: null } : {}) }).eq("id", d.id);
+          }
+        }
+      }
+      return anyOk ? { ok: true, provider: "push", logs } : { ok: false, provider: "push", permanent: allGone, error: allGone ? "no device could receive it" : "push failed", logs };
     },
   };
 
@@ -407,6 +451,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     const original = send[ch];
     send[ch] = async (job: Job, msg: any, ctx: any) => {
       const result = await original(job, msg, ctx);
+      if (preview) return result;
       try {
         const { error } = await toInbox(job, msg, ch, Boolean(result?.ok));
         if (error) console.warn("inbox_record failed", error.message);
@@ -416,10 +461,11 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
   }
 
   const counts: Record<string, number> = { processed: 0, sent: 0, failed: 0, skipped: 0, retry: 0 };
+  const previews: any[] = [];
   await pool(jobs, concurrency, async (job: Job) => {
     // Claimed a few seconds early: wait for the exact second it is planned for.
     const wait = new Date(job.scheduled_at).getTime() - Date.now();
-    if (wait > 0) await sleep(Math.min(wait, (ahead + 2) * 1000));
+    if (wait > 0 && !preview) await sleep(Math.min(wait, (ahead + 2) * 1000));
     const prefs = (prefsRows || []).find((p: any) => p.user_id === job.user_id);
     const profile = (profiles || []).find((p: any) => p.id === job.user_id);
     const outcome = await processJob(job, {
@@ -427,6 +473,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
       extraVars: jamaatVars, render,
       getContext: async () => ({ prefs, profile, global, email: profile?.email, emailVerified: verified.get(job.user_id),
         pushSubs: (subs || []).filter((s: any) => s.user_id === job.user_id),
+        nativeDevices: (nativeRows || []).filter((d: any) => d.user_id === job.user_id),
         jamaat: (jamaatPrefs || []).find((j: any) => j.user_id === job.user_id),
         rule: ruleFor(job),
         sectionOn: job.payload?.prayer_key ? sectionEnabled(sections || [], job.payload.prayer_key, job.channel) : true,
@@ -436,6 +483,10 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
         brainReason: brainReason(job),
         prayed: prayed.has(`${job.user_id}|${job.payload?.date}|${job.payload?.prayer}`) }),
     });
+    if (preview) {
+      previews.push({ job, status: outcome.update.status, payload: previewOut.get(job.id) || null });
+      return;
+    }
     await db.from("notification_jobs").update(outcome.update).eq("id", job.id);
     if (outcome.update.status === "sent" && dedupeKey(job)) sentKeys.add(dedupeKey(job));
     if (outcome.logs.length) {
@@ -445,6 +496,7 @@ export async function deliverDueJobs(db: SupabaseClient, { batch = 500, ahead = 
     }
     counts.processed++; counts[outcome.update.status] = (counts[outcome.update.status] || 0) + 1;
   });
+  if (preview) return { ...counts, previews };
   if (counts.failed > 0) await healthLog(db, "dispatcher", "warning", `${counts.failed} job(s) failed permanently`, counts);
   return counts;
 }

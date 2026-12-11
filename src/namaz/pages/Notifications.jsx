@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, SectionTitle, Toggle, inputCls } from "../components/ui";
 import OneTapReminder from "../components/OneTapReminder";
+import { isNativeApp } from "../../native/platform";
 import MyStateCard from "../components/MyStateCard";
 import { useJamaat, announceJamaatChange } from "../hooks/useJamaat";
 import { BD_DISTRICTS, BD_DIVISIONS } from "../data/bangladesh";
@@ -96,6 +97,12 @@ const Notifications = () => {
     <>
       {platform.notifications_global?.paused && <Notice tone="gold">{L("অ্যাডমিন সাময়িকভাবে রিমাইন্ডার বন্ধ রেখেছেন।", "Reminders are paused by the administrator.")}</Notice>}
       <OneTapReminder jamaat={jamaat} />
+      {isNativeApp() && (
+        <Link to="/namaz/permissions" className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium dark:border-slate-700 dark:bg-slate-900">
+          <span>{L("অ্যাপের অনুমতি (নোটিফিকেশন, অ্যালার্ম, লোকেশন, ব্যাটারি)", "App permissions (notifications, alarms, location, battery)")}</span>
+          <span aria-hidden="true" className="text-primary">›</span>
+        </Link>
+      )}
 
       <Card>
         <SectionTitle>{L("আমার জেলা ও মসজিদ", "My district and mosque")}</SectionTitle>

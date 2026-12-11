@@ -33,6 +33,19 @@ export async function emailVerifiedMap(db: SupabaseClient, ids: string[], concur
 }
 
 /** Every user with preferences, with email-verified and push-device flags. */
+/**
+ * Users with somewhere to push to: an active browser subscription, or the Android app with
+ * notifications allowed. Same { data: [{ user_id }] } shape as the old push_subscriptions query.
+ */
+async function pushUsers(db: SupabaseClient, ids: string[]) {
+  const [web, phones] = await Promise.all([
+    db.from("push_subscriptions").select("user_id").in("user_id", ids).eq("is_active", true),
+    db.from("native_devices").select("user_id").in("user_id", ids).eq("is_active", true).eq("can_notify", true),
+  ]);
+  // native_devices is missing until the Android migration runs: ignore that error.
+  return { data: [...(web.data || []), ...(phones.error ? [] : phones.data || [])], error: null };
+}
+
 export async function loadAudience(db: SupabaseClient) {
   const out: any[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -43,7 +56,7 @@ export async function loadAudience(db: SupabaseClient) {
     const ids = prefs.map((p: any) => p.user_id);
     const [{ data: profiles }, { data: subs }] = await Promise.all([
       db.from("profiles").select("id,is_active").in("id", ids),
-      db.from("push_subscriptions").select("user_id").in("user_id", ids).eq("is_active", true),
+      pushUsers(db, ids),
     ]);
     const verified = await emailVerifiedMap(db, ids);
     for (const p of prefs) {
@@ -143,7 +156,7 @@ export async function runScheduler(db: SupabaseClient, now = new Date()) {
       db.from("profiles").select("id,is_active,email").in("id", ids),
       db.from("user_locations").select("*").in("user_id", ids).eq("is_default", true),
       db.from("prayer_settings").select("*").in("user_id", ids),
-      db.from("push_subscriptions").select("user_id").in("user_id", ids).eq("is_active", true),
+      pushUsers(db, ids),
       db.from("jamaat_preferences").select("*").in("user_id", ids),
       brain.enabled ? db.from("user_jamaat_schedules").select("*").in("user_id", ids).eq("is_active", true) : Promise.resolve({ data: [] }),
       brain.enabled ? db.from("user_brain_state").select("*").in("user_id", ids) : Promise.resolve({ data: [] }),

@@ -5,8 +5,11 @@ import toast from "react-hot-toast";
 import { FcGoogle } from "react-icons/fc";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card, Field, Notice, inputCls } from "../components/ui";
+import { isNativeApp, siteOrigin } from "../../native/platform";
+import { nativeGoogleSignIn } from "../../native/googleAuth";
 
-const origin = () => window.location.origin;
+// Email links and redirects must reach the public site (inside the app the page is on localhost).
+const origin = () => siteOrigin();
 // Where to go after sign-in (?next=/admin). Only same-site paths are accepted.
 const safeNext = (value) => (typeof value === "string" && /^\/(?!\/)/.test(value) ? value : "/namaz");
 
@@ -25,6 +28,13 @@ function GoogleButton({ next = "/namaz" }) {
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
+    if (isNativeApp()) {
+      // Android app: native Google account picker (browser page as fallback).
+      const r = await nativeGoogleSignIn(supabase, next);
+      if (r.error) toast.error(r.error);
+      setBusy(false);
+      return;
+    }
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin()}${next}` } });
     if (error) { toast.error(error.message); setBusy(false); }
   };

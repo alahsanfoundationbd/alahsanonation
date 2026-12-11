@@ -5,6 +5,8 @@ import toast from "react-hot-toast";
 import { useNamaz } from "../context/NamazContext";
 import { Button, Card } from "./ui";
 import { pushSupported, subscribePush } from "../lib/push";
+import { isNativeApp } from "../../native/platform";
+import { requestNotifyPermission } from "../../native/notifications";
 import { announceJamaatChange } from "../hooks/useJamaat";
 import { jamaatPolicy } from "../lib/jamaat";
 import { localNumber } from "../i18n";
@@ -55,7 +57,11 @@ const OneTapReminder = ({ jamaat }) => {
     setBusy(true);
     try {
       let pushOk = false;
-      if (pushSupported()) {
+      if (isNativeApp()) {
+        // Android app: the native notification permission; the phone then schedules the reminders itself.
+        pushOk = await requestNotifyPermission();
+        if (!pushOk) toast(L("ফোনে নোটিফিকেশন বন্ধ করা আছে, তাই আপাতত অ্যাপ খোলা থাকলে রিমাইন্ডার দেখাবে। সেটিংস → অ্যাপের অনুমতি থেকে চালু করুন।", "Notifications are off on this phone, so reminders show while the app is open. Turn them on in Settings → App permissions."), { icon: "ℹ️", duration: 8000 });
+      } else if (pushSupported()) {
         try { await subscribePush(supabase, user.id); pushOk = true; } catch (e) {
           if (e?.message === "blocked") toast(L("ব্রাউজারে নোটিফিকেশন বন্ধ করা আছে, তাই আপাতত অ্যাপ খোলা থাকলে রিমাইন্ডার দেখাবে। ব্রাউজারের সেটিংস থেকে নোটিফিকেশন চালু করে আবার চাপুন।", "Notifications are blocked in this browser, so reminders show while the app is open. Allow notifications in browser settings and tap again."), { icon: "ℹ️", duration: 8000 });
         }
@@ -74,6 +80,7 @@ const OneTapReminder = ({ jamaat }) => {
       if (b.error) throw b.error;
       try { localStorage.removeItem(WANT_KEY); } catch { /* ignore */ }
       toast.success(L("আলহামদুলিল্লাহ! রিমাইন্ডার চালু হয়েছে", "Alhamdulillah! Reminders are on"));
+      // In the Android app this event also makes the phone re-schedule its local reminders.
       announceJamaatChange(); reload();
     } catch (e) {
       toast.error(e?.message || L("সমস্যা হয়েছে", "Something went wrong"));

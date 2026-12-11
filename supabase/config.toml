@@ -22,3 +22,7 @@ verify_jwt = false
 # Super-admin actions for the notification rules page (checks super admin itself).
 [functions.admin-notify]
 verify_jwt = true
+
+# Android app: pulls its own queued reminders to schedule them as local notifications.
+[functions.device-sync]
+verify_jwt = true
