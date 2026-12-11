@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon foreground: the portal's snowflake logo (namaz-icon-512.png) as a vector. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.13"
+        android:scaleY="0.13"
+        android:translateX="20.72"
+        android:translateY="20.72">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#8ECAFC"
+            android:strokeWidth="41"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M256,256L256,31M256,122L192,66M256,122L320,66M256,256L450.86,143.5M372.05,189L388.54,105.57M372.05,189L452.54,216.43M256,256L450.86,368.5M372.05,323L452.54,295.57M372.05,323L388.54,406.43M256,256L256,481M256,390L320,446M256,390L192,446M256,256L61.14,368.5M139.95,323L123.46,406.43M139.95,323L59.46,295.57M256,256L61.14,143.5M139.95,189L59.46,216.43M139.95,189L123.46,105.57" />
+    </group>
+</vector>
