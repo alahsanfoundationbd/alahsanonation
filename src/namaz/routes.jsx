@@ -17,6 +17,9 @@ const Report = lazy(() => import("./pages/Report"));
 const JamaatCalendar = lazy(() => import("./pages/JamaatCalendar"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const MyMosque = lazy(() => import("./pages/MyMosque"));
+const AppPermissions = lazy(() => import("./pages/AppPermissions"));
+const AppAuthReturn = lazy(() => import("./pages/AppAuthReturn"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const auth = (name) => lazy(() => import("./pages/Auth").then((m) => ({ default: m[name] })));
 const Login = auth("NamazLogin");
@@ -53,6 +56,10 @@ export const namazRoute = {
     // Location now lives on the Reminders page (district + mosque); old links still work.
     { path: "settings", element: <Navigate to="/namaz/notifications" replace /> },
     { path: "notifications", element: <S><Notifications /></S> },
+    // Android app: permission dashboard, and the return page of the browser Google sign-in.
+    { path: "permissions", element: <S><AppPermissions /></S> },
+    { path: "app-auth", element: <S><AppAuthReturn /></S> },
+    { path: "privacy", element: <S><Privacy /></S> },
     { path: "inbox", element: <S><Inbox /></S> },
     { path: "inbox/:id", element: <S><Inbox /></S> },
     { path: "respond", element: <S><JamaatRespond /></S> },

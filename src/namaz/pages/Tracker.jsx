@@ -42,7 +42,9 @@ const Tracker = () => {
     setRows([...rows.filter((r) => !(r.prayer_date === date && r.prayer === prayer)), { prayer_date: date, prayer, status }]);
     const { error } = await supabase.from("prayer_tracking")
       .upsert({ user_id: user.id, prayer_date: date, prayer, status }, { onConflict: "user_id,prayer_date,prayer" });
-    if (error) { setRows(prev); toast.error(t("error")); }
+    if (error) { setRows(prev); toast.error(t("error")); return; }
+    // Android app: reminders for a prayer already marked are taken off the phone.
+    window.dispatchEvent(new Event("namaz-tracking-changed"));
   };
 
   if (!user) return <Notice tone="blue" action={<Link className="rounded-lg bg-primary px-3 py-1.5 text-sm text-white" to="/namaz/login">{t("login")}</Link>}>{t("loginToTrack")}</Notice>;

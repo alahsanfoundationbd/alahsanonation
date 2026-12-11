@@ -149,6 +149,7 @@ const Inbox = () => {
     setBusy("");
     if (error) return toast.error(L("সংরক্ষণ করা যায়নি", "Could not save"));
     setTracked((t) => ({ ...t, [`${n.meta.date}|${prayer}`]: "on_time" }));
+    window.dispatchEvent(new Event("namaz-tracking-changed"));
     toast.success(L("আলহামদুলিল্লাহ হাজিরা সংরক্ষিত", "Alhamdulillah attendance saved"));
   };
 

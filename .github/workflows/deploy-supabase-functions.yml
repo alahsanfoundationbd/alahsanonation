@@ -33,4 +33,4 @@ jobs:
       - name: Deploy jamaat-respond (public, signed links)
         run: supabase functions deploy jamaat-respond rule-action --no-verify-jwt --project-ref "$PROJECT_REF" --yes
       - name: Deploy notification functions
-        run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify --project-ref "$PROJECT_REF" --yes
+        run: supabase functions deploy notification-scheduler notification-dispatcher notification-test admin-notify device-sync --project-ref "$PROJECT_REF" --yes

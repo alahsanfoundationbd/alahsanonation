@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AL AHSAN NAMAZ</string>
+    <string name="title_activity_main">AL AHSAN NAMAZ</string>
+    <string name="package_name">bd.org.alahsan.namaz</string>
+    <string name="custom_url_scheme">bd.org.alahsan.namaz</string>
+</resources>
